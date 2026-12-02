@@ -1,3 +1,22 @@
+/* Tokens Zé Registra (modernização visual). --zr-neon é de uso EXCLUSIVO em
+   botões de ação principal. --radius e --shadow-soft já existem no design
+   system (bloco de tokens mais abaixo) e não são redefinidos aqui. */
+:root {
+  --zr-green: #00873D;
+  --zr-green-dark: #006B30;
+  --zr-forest: #003D1A;
+  --zr-neon: #00D15C;
+  --zr-hover: #00A347;
+  --zr-text2: #2D4036;
+  --zr-mint: #E6F5ED;
+  --zr-sage: #B3C6BC;
+  --zr-smoke: #F0F4F2;
+  --zr-line: #D1DED8;
+  --zr-warning: #D9961A;
+  --zr-danger: #D63B2F;
+  --zr-info: #2F78B7;
+}
+
 :root {
   color-scheme: light;
   --ink: #17231c;

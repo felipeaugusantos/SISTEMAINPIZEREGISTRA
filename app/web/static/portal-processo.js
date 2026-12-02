@@ -2,7 +2,7 @@
 // Somente leitura: reaproveita endpoints GET existentes
 // (/v1/portal/processos, /v1/portal/resumo, /v1/processos/{numero}) e os
 // downloads já existentes de documentos. Nenhuma rota/ID/data-* anterior mudou.
-// CSP style-src 'self': posições por classe (.zr-pos-N/.zr-fill-N), sem style="".
+// CSP style-src 'self': posições por classe (.zr-pos-N/.zr-fill-N), sem atributo inline.
 (() => {
   const dialog = document.querySelector("#processo-detalhe");
   if (!dialog) return;

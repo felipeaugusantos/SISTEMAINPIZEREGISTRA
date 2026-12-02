@@ -1,6 +1,6 @@
 /* Detalhes e rastreamento do registro (Trâmite INPI) -- tela do Portal do Cliente.
    CSP style-src 'self': nada de style="" -- posições por classe (.zr-pos-N / .zr-fill-N).
-   Neon (#00D15C) NÃO é usado aqui (reservado a botões de ação principal). */
+   O verde neon NÃO é usado aqui (reservado a botões de ação principal). */
 .zr-processo-dialog { width:min(1080px,calc(100vw - 24px)); max-height:calc(100vh - 24px); padding:0; border:0; border-radius:1.5rem; background:#fbf9f3; color:var(--zr-forest); box-shadow:0 30px 80px rgba(0,61,26,.35); font-family:"Manrope",ui-sans-serif,system-ui,sans-serif; }
 .zr-processo-dialog::backdrop { background:rgba(0,35,15,.55); }
 .zr-processo { display:grid; gap:20px; padding:24px; min-width:0; }

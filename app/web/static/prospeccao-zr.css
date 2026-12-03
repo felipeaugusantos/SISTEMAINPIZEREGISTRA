@@ -1,0 +1,40 @@
+/* Modernização visual Zé Registra -- Radar de Prospecção (admin-prospeccao.html).
+   Somente CSS, escopado à seção; estrutura, IDs, filtros, tabela, importação, ajuda e diálogos intactos.
+   Cores de status (aprovado/atenção/rejeitado) mantêm o significado; o neon (--zr-neon) só em botão primário. */
+[data-admin-section="prospeccao"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); --forest: var(--zr-green); }
+[data-admin-section="prospeccao"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="prospeccao"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="prospeccao"] .prospeccao-hero { border-color: var(--zr-line); border-radius: var(--radius); background: linear-gradient(120deg, #fff, var(--zr-mint)); box-shadow: var(--shadow-soft); }
+[data-admin-section="prospeccao"] .prospeccao-hero p { color: var(--zr-text2); }
+[data-admin-section="prospeccao"] .help-trigger { background: var(--zr-green); border-color: var(--zr-green); box-shadow: none; }
+[data-admin-section="prospeccao"] .help-trigger:hover { background: var(--zr-green-dark); }
+/* Métricas e cartões */
+[data-admin-section="prospeccao"] .prospeccao-metric { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="prospeccao"] .prospeccao-metric:hover { border-color: var(--zr-green); }
+[data-admin-section="prospeccao"] .prospeccao-metric:focus-visible { outline-color: var(--zr-green); }
+[data-admin-section="prospeccao"] .prospeccao-metric.is-active { border-color: var(--zr-green); background: var(--zr-mint); }
+[data-admin-section="prospeccao"] .prospeccao-metric strong { color: var(--zr-forest); }
+[data-admin-section="prospeccao"] .prospeccao-metric span { color: var(--zr-green-dark); }
+[data-admin-section="prospeccao"] .prospeccao-card { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="prospeccao"] .prospeccao-card header p, [data-admin-section="prospeccao"] .import-hint, [data-admin-section="prospeccao"] .help-intro { color: var(--zr-text2); }
+[data-admin-section="prospeccao"] .prospeccao-item, [data-admin-section="prospeccao"] .prospeccao-duplicata-grupo, [data-admin-section="prospeccao"] .prospeccao-detalhe-bloco, [data-admin-section="prospeccao"] .prospeccao-cache-status { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; }
+[data-admin-section="prospeccao"] .prospeccao-item:hover { border-color: var(--zr-green); }
+[data-admin-section="prospeccao"] .prospeccao-empty { border-color: var(--zr-sage); border-radius: var(--radius); background: var(--zr-smoke); color: var(--zr-text2); }
+[data-admin-section="prospeccao"] .help-glossary { background: var(--zr-mint); border-radius: var(--radius); }
+[data-admin-section="prospeccao"] .help-glossary dt { color: var(--zr-green-dark); }
+/* Tabela */
+[data-admin-section="prospeccao"] .prospeccao-table-wrap { border-color: var(--zr-line); border-radius: var(--radius); }
+[data-admin-section="prospeccao"] .prospeccao-table-wrap th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+[data-admin-section="prospeccao"] .prospeccao-table-wrap :is(th, td) { border-bottom-color: var(--zr-line); }
+/* Diálogos */
+[data-admin-section="prospeccao"] .prospeccao-dialog { border-radius: var(--radius); }
+[data-admin-section="prospeccao"] .prospeccao-help-drawer { border-radius: 0; }
+/* Campos */
+[data-admin-section="prospeccao"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="prospeccao"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="prospeccao"] input[type="checkbox"] { accent-color: var(--zr-green); }
+/* Botões */
+[data-admin-section="prospeccao"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="prospeccao"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="prospeccao"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="prospeccao"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

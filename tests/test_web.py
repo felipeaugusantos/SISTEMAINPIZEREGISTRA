@@ -1193,3 +1193,6 @@ def test_portal_cliente_detalhe_do_processo_com_rastreamento_de_11_etapas() -> N
     assert "style=" not in script and ".zr-pos-90" in styles and ".zr-fill-100" in styles
     # Neon é exclusivo de botão de ação principal.
     assert "00D15C" not in styles.upper() and "--zr-neon: #00D15C" in tokens
+    # Desfechos terminais (arquivado/inexistente) não exibem a régua e respostas antigas são descartadas.
+    assert "inexistente" in script and "Pedido considerado inexistente" in script
+    assert "geracao" in script and "minha !== geracao" in script

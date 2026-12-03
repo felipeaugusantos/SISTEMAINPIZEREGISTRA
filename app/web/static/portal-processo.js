@@ -16,6 +16,8 @@
     em_exame: 9, exigencia: 9, suspensa: 9, recurso: 9, recurso_decidido: 9, peticao_decidida: 9,
     deferida: 10, deferida_parcial: 10, registrada: 10, indeferida: 10, extinta: 10, cancelada: 10,
   };
+  // Desfechos que encerram o pedido sem registro: a régua é ocultada e um aviso substitui o progresso.
+  const AVISO_TERMINAL = { arquivada: "Pedido definitivamente arquivado", inexistente: "Pedido considerado inexistente" };
   const ROTULO_DOC = { gru: "GRU", protocolo: "Comprovante de Protocolo", comprovante_protocolo: "Comprovante de Protocolo", rpi: "RPI", certificado: "Certificado de Registro", procuracao: "Procuração" };
 
   const fmtData = (v) => {
@@ -33,15 +35,18 @@
     return r.json();
   };
 
-  function ehArquivado(proc, publico) {
-    const texto = `${proc.situacao_normalizada || ""} ${proc.situacao || ""} ${publico?.situacao || ""}`.toLowerCase();
-    return texto.includes("arquivad");
+  function avisoTerminal(proc, publico) {
+    if (AVISO_TERMINAL[proc.situacao_normalizada]) return AVISO_TERMINAL[proc.situacao_normalizada];
+    const texto = `${proc.situacao || ""} ${publico?.situacao || ""}`.toLowerCase();
+    if (texto.includes("arquivad")) return AVISO_TERMINAL.arquivada;
+    if (texto.includes("inexistente")) return AVISO_TERMINAL.inexistente;
+    return null;
   }
 
-  function renderRegua(etapa, arquivado, logoUrl) {
-    $("#zr-track-wrap").hidden = arquivado;
-    $("#zr-proc-arquivado").hidden = !arquivado;
-    if (arquivado) return;
+  function renderRegua(etapa, aviso, logoUrl) {
+    $("#zr-track-wrap").hidden = Boolean(aviso);
+    $("#zr-proc-arquivado").hidden = !aviso;
+    if (aviso) { $("#zr-proc-arquivado").textContent = `⚠ ${aviso}`; return; }
     const pct = etapa * 10;
     $("#zr-fill").className = `zr-fill zr-fill-${pct}`;
     $("#zr-rocket").className = `zr-rocket zr-pos-${pct}`;
@@ -93,7 +98,10 @@
       : '<p class="zr-vazio">Documentos aguardando aprovação interna para disponibilização.</p>';
   }
 
+  // Cada abertura ganha um número de geração; respostas de aberturas anteriores são descartadas.
+  let geracao = 0;
   async function abrir(numero) {
+    const minha = ++geracao;
     $("#zr-proc-loading").hidden = false;
     $("#zr-proc-erro").hidden = true;
     $("#zr-proc-corpo").hidden = true;
@@ -105,21 +113,23 @@
         getJson("/v1/portal/resumo"),
         getJson(`/v1/processos/${encodeURIComponent(numero)}`).catch(() => null),
       ]);
+      if (minha !== geracao) return;
       const proc = (lista.processos || []).find((p) => String(p.numero) === String(numero));
       if (!proc) throw new Error("not-found");
       $("#zr-proc-titulo").textContent = proc.titulo || "Detalhes do registro";
-      const arquivado = ehArquivado(proc, publico);
+      const aviso = avisoTerminal(proc, publico);
       const etapa = ETAPA_POR_SITUACAO[proc.situacao_normalizada] ?? ETAPA_POR_SITUACAO.nao_classificada;
-      renderRegua(etapa, arquivado, resumo.lead?.logo_cliente_url || null);
+      renderRegua(etapa, aviso, resumo.lead?.logo_cliente_url || null);
       renderInfo(proc, publico);
       renderHistorico(publico);
       renderDocumentos(resumo.documentos);
       $("#zr-proc-corpo").hidden = false;
     } catch {
+      if (minha !== geracao) return;
       $("#zr-proc-erro").textContent = "Não foi possível carregar os detalhes deste processo agora. Tente novamente em instantes.";
       $("#zr-proc-erro").hidden = false;
     } finally {
-      $("#zr-proc-loading").hidden = true;
+      if (minha === geracao) $("#zr-proc-loading").hidden = true;
     }
   }
 
@@ -128,4 +138,5 @@
     if (botao) abrir(botao.dataset.processoDetalhe);
   });
   $("#zr-proc-fechar").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => { geracao += 1; });
 })();

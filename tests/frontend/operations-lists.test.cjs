@@ -250,16 +250,16 @@ test('Telas completas: identidade oficial sem recorte e navegação em computado
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate(() => document.fonts.ready);
+        // Cabeçalho em 2 níveis: o menu de departamentos fica visível no computador e recolhido no celular.
         await page.waitForFunction(mobile => {
-          const bounds = document.querySelector('.admin-sidebar').getBoundingClientRect();
-          return mobile ? bounds.right <= 0 : bounds.left === 0;
+          const nav = document.querySelector('#dept-nav');
+          return mobile ? getComputedStyle(nav).display === 'none' : getComputedStyle(nav).display !== 'none';
         }, width === 390);
-        const selector = width === 390 ? '.admin-mobile-header .brand-avatar' : '.admin-sidebar-brand .brand-avatar';
-        const artwork = await page.locator(selector).evaluate(el => ({
+        if (width === 390) { await page.locator('#btn-mobile-menu').click(); assert.equal(await page.locator('#dept-nav').isVisible(), true); await page.locator('#btn-mobile-menu').click(); }
+        const artwork = await page.locator('.zr-logo').evaluate(el => ({
           loaded: el.complete && el.naturalWidth > 0, fit: getComputedStyle(el).objectFit,
-          radius: getComputedStyle(el).borderRadius,
         }));
-        assert.deepEqual(artwork, { loaded: true, fit: 'contain', radius: '0px' });
+        assert.deepEqual(artwork, { loaded: true, fit: 'contain' });
         assert.equal(await page.locator('.assistente-widget-launcher img').evaluate(el => getComputedStyle(el).objectFit), 'contain');
         assert.ok(await page.locator('.assistente-widget-launcher img').evaluate(el => {
           const image = el.getBoundingClientRect(), button = el.parentElement.getBoundingClientRect();

@@ -101,6 +101,17 @@ function aplicarMarcaDoEscritorio(marca, organizacaoSlug) {
     el.textContent = marca.nome;
   });
   document.querySelectorAll(".zr-logo-link").forEach(link => link.setAttribute("aria-label", `${marca.nome} - Centro de Operações`));
+  // Escritório com nome próprio e sem logo utilizável: o nome vira o texto visível da marca.
+  const semLogoProprio = !marca.logo_url || (location.hostname === "app.zeregistra.com.br" && organizacaoSlug === "ze-registra");
+  if (semLogoProprio && marca.nome && marca.nome !== NOME_PLATAFORMA) {
+    document.querySelectorAll(".zr-logo-link").forEach(link => {
+      const nome = link.querySelector(".zr-brand-name");
+      if (!nome) return;
+      nome.textContent = marca.nome;
+      nome.hidden = false;
+      link.querySelector(".zr-logo")?.setAttribute("hidden", "");
+    });
+  }
   // O cadastro da plataforma pode conter um avatar anterior. Preserve a arte
   // oficial após /me carregar, sem afetar a marca dos demais escritórios.
   const preservarPersonagem = location.hostname === "app.zeregistra.com.br"
@@ -161,6 +172,7 @@ function createAdminShell() {
         <button type="button" class="zr-mobile-toggle" id="btn-mobile-menu" aria-label="Abrir menu" aria-controls="dept-nav" aria-expanded="false">${iconeSvg('<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>', 20)}</button>
         <a href="/admin" class="zr-logo-link" aria-label="Zé Registra - Centro de Operações">
           <img src="${ADMIN_LOGO_URL}" alt="Zé Registra" class="zr-logo" height="36" />
+          <span class="zr-brand-name brand-wordmark" hidden></span>
           <span class="zr-divider" aria-hidden="true"></span>
           <span class="zr-title">Centro de<br/>Operações</span>
         </a>
@@ -232,6 +244,7 @@ function createAdminShell() {
     if (toggle) {
       const item = toggle.closest(".zr-dept-item");
       const abrir = !item.classList.contains("is-open");
+      header.classList.remove("zr-dismissed");
       fecharSubmenus(item);
       item.classList.toggle("is-open", abrir);
       toggle.setAttribute("aria-expanded", String(abrir));
@@ -243,6 +256,7 @@ function createAdminShell() {
     if (event.target.closest("a")) setMenu(false);
   });
   document.addEventListener("click", (event) => { if (!event.target.closest(".zr-dept-item")) fecharSubmenus(); });
+  header.addEventListener("mouseleave", () => header.classList.remove("zr-dismissed"));
 
   // Perfil.
   const profileBtn = header.querySelector("#btn-user-profile");
@@ -299,6 +313,7 @@ function createAdminShell() {
       if (searchDialog.open) searchDialog.close(); else abrirBusca();
     } else if (event.key === "Escape") {
       fecharSubmenus();
+      header.classList.add("zr-dismissed");
       setProfile(false);
       setMenu(false);
     }

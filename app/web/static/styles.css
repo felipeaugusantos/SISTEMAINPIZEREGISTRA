@@ -5911,3 +5911,7 @@ h1,h2,h3,h4,h5 { font-family:var(--font-display); font-weight:var(--fw-semibold)
 }
 @media (prefers-reduced-motion: reduce) { .zr-dept-toggle svg { transition: none; } }
 @media (max-width: 560px) { .zr-divider, .zr-title { display: none; } .zr-logo { max-width: 140px; } .zr-topbar { gap: 8px; } }
+.zr-logo[hidden], .zr-brand-name[hidden] { display: none; }
+.zr-brand-name { font: 700 1.05rem "Sora", ui-sans-serif, system-ui, sans-serif; color: var(--zr-forest); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.zr-header.zr-dismissed .zr-dept-item:hover > .zr-dept-menu:not(:focus-within) { display: none; }
+.zr-header.zr-dismissed .zr-dept-item.is-open > .zr-dept-menu { display: block; }

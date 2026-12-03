@@ -108,3 +108,37 @@
 .portfolio-lead-results{display:grid;gap:5px}
 .portfolio-lead-results button{width:100%;padding:6px 9px;font-size:.72rem;text-align:left}
 .portfolio-lead-results small{color:#617068;font-size:.72rem}
+
+/* Modernização visual Zé Registra (somente CSS; estrutura, IDs e dados intactos).
+   Neon (--zr-neon) só em botão de ação principal (.primary-button). */
+.portfolio-main { color: var(--zr-forest); }
+.portfolio-main .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+.portfolio-hero { border-color: var(--zr-line); border-radius: var(--radius); background: linear-gradient(120deg, #fff, var(--zr-mint)); box-shadow: var(--shadow-soft); }
+.portfolio-hero h1, .portfolio-card h2, .portfolio-dialog h2 { color: var(--zr-forest); }
+.portfolio-hero p, .portfolio-card header p, .portfolio-item p, .portfolio-item small { color: var(--zr-text2); }
+.portfolio-card, .portfolio-metrics article { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+.portfolio-metrics strong { color: var(--zr-green); }
+.portfolio-metrics span { color: var(--zr-text2); }
+.portfolio-table-wrap { border-color: var(--zr-line); border-radius: var(--radius); }
+.portfolio-table-wrap th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+.portfolio-table-wrap th, .portfolio-table-wrap td { border-bottom-color: var(--zr-line); }
+.portfolio-item { border-color: var(--zr-line); border-radius: var(--radius); }
+.portfolio-item .process-number, .kanban-card > a, .attorney-summary strong { color: var(--zr-green); }
+.portfolio-item .latest, .portfolio-link-bar { background: var(--zr-smoke); }
+.portfolio-empty, .kanban-empty { border-color: var(--zr-sage); color: var(--zr-text2); }
+.view-switch { border-color: var(--zr-line); background: var(--zr-smoke); }
+.view-switch button { color: var(--zr-text2); }
+.view-switch button.is-active { background: var(--zr-green); color: #fff; box-shadow: none; }
+.kanban-column { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }
+.kanban-column.is-over { border-color: var(--zr-green); background: var(--zr-mint); }
+.kanban-column > header span { color: var(--zr-green); }
+.kanban-card { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+.portfolio-form input, .portfolio-form select, .portfolio-link-bar input, .portfolio-link-bar select,
+.portfolio-dialog input, .portfolio-dialog select, .portfolio-dialog textarea, .portfolio-item select { border-color: var(--zr-line); }
+.portfolio-main input:focus-visible, .portfolio-main select:focus-visible, .portfolio-dialog input:focus-visible,
+.portfolio-dialog select:focus-visible, .portfolio-dialog textarea:focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+.portfolio-main .primary-button, .portfolio-dialog .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+.portfolio-main .primary-button:hover, .portfolio-dialog .primary-button:hover { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+.portfolio-main .secondary-button, .portfolio-dialog .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+.portfolio-main .secondary-button:hover, .portfolio-dialog .secondary-button:hover { background: var(--zr-mint); }
+.import-result.success { border-color: var(--zr-sage); background: var(--zr-mint); }

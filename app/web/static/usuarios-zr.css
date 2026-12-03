@@ -1,0 +1,26 @@
+/* Modernização visual Zé Registra -- Usuários e acessos (admin-usuarios.html).
+   Somente CSS, escopado à seção; estrutura, IDs, campos, perfis e matriz de permissões intactos.
+   Neon (--zr-neon) só em botões de ação principal. */
+[data-admin-section="users"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="users"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="users"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="users"] .form-help { color: var(--zr-text2); }
+/* Lista de usuários */
+[data-admin-section="users"] .user-row { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="users"] .user-row:hover { border-color: var(--zr-green); }
+[data-admin-section="users"] .role-badge { color: var(--zr-green-dark); background: var(--zr-mint); }
+/* Diálogo e matriz de permissões */
+[data-admin-section="users"] .user-dialog { border-radius: var(--radius); border-color: var(--zr-line); }
+[data-admin-section="users"] .permission-matrix { border-color: var(--zr-line); }
+[data-admin-section="users"] .permission-matrix fieldset { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }
+[data-admin-section="users"] .permission-matrix legend { color: var(--zr-green-dark); font-weight: 700; }
+[data-admin-section="users"] .permission-matrix input[type="checkbox"] { accent-color: var(--zr-green); }
+[data-admin-section="users"] .user-fields .req::after { color: var(--zr-danger); }
+/* Campos */
+[data-admin-section="users"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="users"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões */
+[data-admin-section="users"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="users"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="users"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="users"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

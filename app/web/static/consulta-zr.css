@@ -1,0 +1,34 @@
+/* Modernização visual Zé Registra -- Consulta de marcas (admin-consulta.html).
+   Somente CSS, escopado à seção; estrutura, IDs, formulário de marcas, classes, busca de cliente,
+   revisão e explicação de risco intactos. O neon (--zr-neon) só aparece em botão de ação principal. */
+[data-admin-section="consulta"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="consulta"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="consulta"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="consulta"] .admin-overview-hero { border-bottom-color: var(--zr-line); }
+[data-admin-section="consulta"] :is(.section-hint, .field-hint) { color: var(--zr-text2); }
+/* Métricas e cartões */
+[data-admin-section="consulta"] .overview-primary-metrics article { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="consulta"] .overview-primary-metrics strong { color: var(--zr-forest); }
+[data-admin-section="consulta"] .overview-primary-metrics span { color: var(--zr-green-dark); letter-spacing: .08em; }
+[data-admin-section="consulta"] .consulta-marca-item { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="consulta"] .consulta-marca-item:hover { border-color: var(--zr-green); }
+[data-admin-section="consulta"] .consulta-classes-tabs .secondary-button.active { background: var(--zr-mint); border-color: var(--zr-green); color: var(--zr-green-dark); }
+[data-admin-section="consulta"] .consulta-revisao,
+[data-admin-section="consulta"] .report-classification { border-color: var(--zr-line); border-radius: var(--radius); }
+[data-admin-section="consulta"] .ia-explicacao-risco { border-color: var(--zr-sage); border-radius: var(--radius); background: var(--zr-smoke); }
+[data-admin-section="consulta"] .ia-explicacao-risco .eyebrow { color: var(--zr-green-dark); }
+[data-admin-section="consulta"] .ia-explicacao-risco-aviso { color: var(--zr-text2); }
+[data-admin-section="consulta"] .dup-badge { color: var(--zr-green-dark); background: var(--zr-mint); }
+/* Seletor de classes */
+[data-admin-section="consulta"] .nice-selector { border-color: var(--zr-line); border-radius: var(--radius); }
+[data-admin-section="consulta"] .nice-options input[type="checkbox"] { accent-color: var(--zr-green); }
+[data-admin-section="consulta"] .nice-chosen button { color: var(--zr-green-dark); background: var(--zr-mint); }
+[data-admin-section="consulta"] .nice-selector :focus-visible { outline-color: var(--zr-green); }
+/* Campos */
+[data-admin-section="consulta"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="consulta"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões */
+[data-admin-section="consulta"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="consulta"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="consulta"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="consulta"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

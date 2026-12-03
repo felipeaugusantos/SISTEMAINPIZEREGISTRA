@@ -1,0 +1,48 @@
+/* Modernização visual Zé Registra -- Monitoramento de erro e uso (admin-monitoramento.html).
+   Somente CSS, escopado à seção; estrutura, IDs, gráficos, filtros e tabelas intactos.
+   Cores de erro/atenção mantêm o significado; o neon (--zr-neon) só em botão primário. */
+[data-admin-section="monitoramento"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="monitoramento"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="monitoramento"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="monitoramento"] .admin-overview-hero { border-bottom-color: var(--zr-line); }
+[data-admin-section="monitoramento"] :is(.observability-toolbar, .dash-auto, .dash-legenda, .section-hint) { color: var(--zr-text2); }
+/* Abas */
+[data-admin-section="monitoramento"] .dash-abas { border-bottom-color: var(--zr-line); }
+[data-admin-section="monitoramento"] .dash-aba:hover { background: var(--zr-smoke); }
+[data-admin-section="monitoramento"] .dash-aba[aria-selected="true"] { border-bottom-color: var(--zr-green); background: var(--zr-mint); color: var(--zr-green-dark); }
+[data-admin-section="monitoramento"] .dash-aba:focus-visible { outline-color: var(--zr-green); }
+/* Cards de métrica, serviço, gráfico e gauge */
+[data-admin-section="monitoramento"] .overview-primary-metrics article,
+[data-admin-section="monitoramento"] .observability-service,
+[data-admin-section="monitoramento"] .dash-cartao,
+[data-admin-section="monitoramento"] .dash-gauge { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="monitoramento"] .overview-primary-metrics strong { color: var(--zr-forest); }
+[data-admin-section="monitoramento"] .overview-primary-metrics span { color: var(--zr-green-dark); letter-spacing: .08em; }
+[data-admin-section="monitoramento"] .observability-service small { color: var(--zr-text2); }
+[data-admin-section="monitoramento"] .observability-detail-grid article { background: var(--zr-smoke); border-radius: var(--radius); }
+[data-admin-section="monitoramento"] .observability-detail-grid strong { color: var(--zr-forest); }
+[data-admin-section="monitoramento"] :is(.observability-detail-grid span, .observability-detail-grid small) { color: var(--zr-text2); }
+/* Gráficos: barras e linhas em verde institucional; erro/atenção preservados */
+[data-admin-section="monitoramento"] .dash-barra { fill: var(--zr-green); }
+[data-admin-section="monitoramento"] .dash-barra-erro { fill: var(--zr-danger); }
+[data-admin-section="monitoramento"] .dash-chave.dash-barra { background: var(--zr-green); }
+[data-admin-section="monitoramento"] .dash-chave.dash-barra-erro { background: var(--zr-danger); }
+[data-admin-section="monitoramento"] .dash-linha-media { stroke: var(--zr-green); }
+[data-admin-section="monitoramento"] .dash-ponto.dash-linha-media, [data-admin-section="monitoramento"] .dash-chave.dash-linha-media { fill: var(--zr-green); background: var(--zr-green); }
+[data-admin-section="monitoramento"] .dash-gauge-ok { stroke: var(--zr-green); }
+[data-admin-section="monitoramento"] .dash-gauge-texto { fill: var(--zr-forest); }
+[data-admin-section="monitoramento"] .dash-grade, [data-admin-section="monitoramento"] .dash-gauge-fundo { stroke: var(--zr-line); }
+[data-admin-section="monitoramento"] .observability-dot.positive { background: var(--zr-green); box-shadow: 0 0 0 4px var(--zr-mint); }
+/* Tabelas */
+[data-admin-section="monitoramento"] .table-wrap { border-color: var(--zr-line); border-radius: var(--radius); }
+[data-admin-section="monitoramento"] .table-wrap th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+[data-admin-section="monitoramento"] .table-wrap td { border-bottom-color: var(--zr-line); }
+/* Campos */
+[data-admin-section="monitoramento"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="monitoramento"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="monitoramento"] :is(.dash-auto, .filter-check) input[type="checkbox"] { accent-color: var(--zr-green); }
+/* Botões */
+[data-admin-section="monitoramento"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="monitoramento"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="monitoramento"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="monitoramento"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

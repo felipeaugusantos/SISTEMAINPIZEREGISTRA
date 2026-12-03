@@ -100,12 +100,24 @@ function aplicarMarcaDoEscritorio(marca, organizacaoSlug) {
   document.querySelectorAll(".admin-sidebar-brand .brand-wordmark, .admin-mobile-header .brand-wordmark").forEach(el => {
     el.textContent = marca.nome;
   });
+  document.querySelectorAll(".zr-logo-link").forEach(link => link.setAttribute("aria-label", `${marca.nome} - Centro de Operações`));
+  // Escritório com nome próprio e sem logo utilizável: o nome vira o texto visível da marca.
+  const semLogoProprio = !marca.logo_url || (location.hostname === "app.zeregistra.com.br" && organizacaoSlug === "ze-registra");
+  if (semLogoProprio && marca.nome && marca.nome !== NOME_PLATAFORMA) {
+    document.querySelectorAll(".zr-logo-link").forEach(link => {
+      const nome = link.querySelector(".zr-brand-name");
+      if (!nome) return;
+      nome.textContent = marca.nome;
+      nome.hidden = false;
+      link.querySelector(".zr-logo")?.setAttribute("hidden", "");
+    });
+  }
   // O cadastro da plataforma pode conter um avatar anterior. Preserve a arte
   // oficial após /me carregar, sem afetar a marca dos demais escritórios.
   const preservarPersonagem = location.hostname === "app.zeregistra.com.br"
     && organizacaoSlug === "ze-registra";
   if (marca.logo_url && !preservarPersonagem) {
-    document.querySelectorAll(".admin-sidebar-brand .brand-avatar, .admin-mobile-header .brand-avatar").forEach(img => {
+    document.querySelectorAll(".admin-sidebar-brand .brand-avatar, .admin-mobile-header .brand-avatar, .zr-logo").forEach(img => {
       const padrao = img.src;
       img.referrerPolicy = "no-referrer";
       img.alt = marca.nome;
@@ -125,136 +137,190 @@ function aplicarMarcaDoEscritorio(marca, organizacaoSlug) {
   document.title = document.title.split(NOME_PLATAFORMA).join(marca.nome);
 }
 
+const ADMIN_LOGO_URL = "/static/assets/ze-registra-logo-tema-claro.png";
+const ADMIN_DEPARTAMENTOS = ["comercial", "finance", "juridico", "production", "configuracao"];
+
+// Barra superior em 2 níveis (padrão do Centro de Operações): nível 1 com marca,
+// busca rápida (Ctrl+K), notificações e perfil; nível 2 com os departamentos.
+// Os departamentos com subitens abrem um submenu -- todas as telas continuam
+// alcançáveis. Permissões são filtradas depois do /v1/auth/me (mais abaixo).
 function createAdminShell() {
   const routeSection = adminSections.find(section => section.href === location.pathname)?.id;
   const activeSection = routeSection || document.body.dataset.adminSection || "overview";
   document.querySelector(".topbar")?.remove();
 
-  const sidebar = document.createElement("aside");
-  sidebar.className = "admin-sidebar";
-  sidebar.id = "admin-sidebar";
-  sidebar.innerHTML = `
-    <a class="admin-sidebar-brand" href="/admin">
-      <img class="brand-avatar" src="${ADMIN_CHARACTER_URL}" alt="" />
-      <span><strong class="brand-wordmark">Zé Registra<sup>®</sup></strong><small>Centro de operações</small></span>
-    </a>
-    <button id="admin-sidebar-toggle" class="admin-sidebar-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="true" title="Recolher menu">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-      <b class="visually-hidden">Recolher menu lateral</b>
-    </button>
-    <nav class="admin-sidebar-nav" aria-label="Navegação administrativa">
-      <p>Operação</p>
-      ${adminSections.map((section) => {
-        const link = `<a href="${section.href}" data-permission="${section.permission}" title="${section.label}" ${section.parent ? `data-submenu-parent="${section.parent}"` : ""} class="${section.parent ? "admin-nav-subitem " : ""}${section.id === activeSection ? "active" : ""}" ${section.id === activeSection ? 'aria-current="page"' : ""}>
-          <span class="admin-nav-symbol${ADMIN_NAV_ICONS[section.id] ? " admin-nav-icon" : ""}" aria-hidden="true">${navSymbolMarkup(section)}</span>
-          <span>${section.label}</span>
-        </a>`;
-        if (!["comercial", "finance", "juridico", "production", "configuracao"].includes(section.id)) return link;
-        return `<div class="admin-nav-parent-row">${link}<button class="admin-submenu-toggle" type="button" data-submenu-toggle="${section.id}" aria-expanded="true"><span aria-hidden="true">⌄</span><b class="visually-hidden">Recolher submenu ${section.label}</b></button></div>`;
-      }).join("")}
-    </nav>
-    <div class="admin-sidebar-footer">
-      <span><i aria-hidden="true"></i> Ambiente interno</span>
-      <small id="admin-current-user">Carregando conta…</small>
-      <button id="admin-logout" type="button">Sair</button>
-      <a href="/" target="_blank" rel="noopener">Abrir consulta pública</a>
-      <a href="/docs" target="_blank" rel="noopener">API (documentação)</a>
+  const iconeSvg = (conteudo, tamanho = 16) => `<svg class="zr-icon" viewBox="0 0 24 24" width="${tamanho}" height="${tamanho}" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${conteudo}</svg>`;
+  const linkMarkup = (section) => `<a href="${section.href}" data-permission="${section.permission}" data-section-id="${section.id}"${section.parent ? ` data-submenu-parent="${section.parent}"` : ""} data-label="${section.label}" title="${section.label}"${section.id === activeSection ? ' aria-current="page"' : ""} class="${section.parent ? "admin-nav-subitem zr-dept-sublink" : "zr-dept-link"}${section.id === activeSection ? " active" : ""}">${section.parent ? "" : `<span class="zr-dept-icon">${navSymbolMarkup(section)}</span>`}<span>${section.label}</span></a>`;
+
+  const topLevel = adminSections.filter(section => !section.parent);
+  const deptItems = topLevel.map((section) => {
+    const filhos = adminSections.filter(item => item.parent === section.id);
+    const ativo = section.id === activeSection || filhos.some(item => item.id === activeSection);
+    const toggle = filhos.length
+      ? `<button class="zr-dept-toggle" type="button" data-submenu-toggle="${section.id}" aria-haspopup="true" aria-expanded="false" aria-label="Abrir submenu ${section.label}">${iconeSvg('<polyline points="6 9 12 15 18 9"/>', 14)}</button>`
+      : "";
+    const menu = filhos.length ? `<ul class="zr-dept-menu" aria-label="${section.label}">${filhos.map(filho => `<li>${linkMarkup(filho)}</li>`).join("")}</ul>` : "";
+    return `<li class="zr-dept-item${ativo ? " is-active" : ""}" data-dept="${section.id}">${linkMarkup(section)}${toggle}${menu}</li>`;
+  }).join("");
+
+  const header = document.createElement("header");
+  header.className = "zr-header sticky-top admin-shell-header";
+  header.id = "admin-header";
+  header.innerHTML = `
+    <div class="zr-topbar">
+      <div class="zr-brand">
+        <button type="button" class="zr-mobile-toggle" id="btn-mobile-menu" aria-label="Abrir menu" aria-controls="dept-nav" aria-expanded="false">${iconeSvg('<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>', 20)}</button>
+        <a href="/admin" class="zr-logo-link" aria-label="Zé Registra - Centro de Operações">
+          <img src="${ADMIN_LOGO_URL}" alt="Zé Registra" class="zr-logo" height="36" />
+          <span class="zr-brand-name brand-wordmark" hidden></span>
+          <span class="zr-divider" aria-hidden="true"></span>
+          <span class="zr-title">Centro de<br/>Operações</span>
+        </a>
+      </div>
+      <div class="zr-topbar-actions">
+        <button type="button" class="zr-search-trigger" id="btn-global-search" aria-haspopup="dialog">
+          ${iconeSvg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>')}
+          <span class="zr-search-placeholder">Buscar ferramenta...</span>
+          <kbd class="zr-kbd">Ctrl K</kbd>
+        </button>
+        <div class="zr-notifications-wrapper">
+          <a class="zr-icon-btn" id="btn-notifications" href="/admin/notificacoes" aria-label="Notificações">
+            ${iconeSvg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>', 18)}
+            <span class="zr-badge-unread" id="notifications-count" hidden>0</span>
+          </a>
+        </div>
+        <div class="zr-profile-wrapper">
+          <button type="button" class="zr-profile-btn" id="btn-user-profile" aria-label="Menu do usuário" aria-haspopup="true" aria-expanded="false" aria-controls="zr-profile-menu">
+            <span class="zr-avatar" id="user-avatar-initials">··</span>
+            <span class="zr-user-info">
+              <span class="zr-user-name" id="user-display-name">Operador</span>
+              <span class="zr-user-role" id="user-display-role">Carregando…</span>
+            </span>
+          </button>
+          <div class="zr-profile-menu" id="zr-profile-menu" hidden>
+            <small id="admin-current-user">Carregando conta…</small>
+            <a href="/" target="_blank" rel="noopener">Abrir consulta pública</a>
+            <a href="/docs" target="_blank" rel="noopener">API (documentação)</a>
+            <button id="admin-logout" type="button">Sair</button>
+          </div>
+        </div>
+      </div>
     </div>
+    <nav class="zr-dept-nav" id="dept-nav" aria-label="Departamentos">
+      <ul class="zr-dept-list" id="dept-nav-list">${deptItems}</ul>
+    </nav>
   `;
 
-  const mobileHeader = document.createElement("header");
-  mobileHeader.className = "admin-mobile-header";
-  mobileHeader.innerHTML = `
-    <a class="brand" href="/admin"><img class="brand-avatar" src="${ADMIN_CHARACTER_URL}" alt="" /><span class="brand-wordmark">Zé Registra<sup>®</sup></span></a>
-    <button class="admin-menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false">
-      <span></span><span></span><span></span><b class="visually-hidden">Abrir menu</b>
-    </button>
+  const searchDialog = document.createElement("dialog");
+  searchDialog.className = "zr-search-dialog";
+  searchDialog.id = "zr-search-dialog";
+  searchDialog.setAttribute("aria-label", "Buscar ferramenta");
+  searchDialog.innerHTML = `
+    <form method="dialog" class="zr-search-form" role="search">
+      <input id="zr-search-input" type="search" placeholder="Buscar ferramenta..." autocomplete="off" aria-label="Buscar ferramenta" />
+      <ul id="zr-search-results" class="zr-search-results" role="listbox"></ul>
+      <p class="zr-search-hint"><kbd class="zr-kbd">↑↓</kbd> navegar · <kbd class="zr-kbd">Enter</kbd> abrir · <kbd class="zr-kbd">Esc</kbd> fechar</p>
+    </form>
   `;
 
-  const overlay = document.createElement("button");
-  overlay.className = "admin-sidebar-overlay";
-  overlay.type = "button";
-  overlay.setAttribute("aria-label", "Fechar menu");
-
+  const nav = header.querySelector("#dept-nav");
+  const mobileToggle = header.querySelector("#btn-mobile-menu");
   function setMenu(open) {
-    document.body.classList.toggle("admin-menu-open", open);
-    mobileHeader.querySelector(".admin-menu-toggle").setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("zr-nav-open", open);
+    mobileToggle.setAttribute("aria-expanded", String(open));
   }
+  mobileToggle.addEventListener("click", () => setMenu(!document.body.classList.contains("zr-nav-open")));
 
-  mobileHeader.querySelector(".admin-menu-toggle").addEventListener("click", () => {
-    setMenu(!document.body.classList.contains("admin-menu-open"));
-  });
-  overlay.addEventListener("click", () => setMenu(false));
-  sidebar.addEventListener("click", (event) => {
+  // Submenus dos departamentos (clique/teclado; no desktop também abre com hover via CSS).
+  function fecharSubmenus(exceto) {
+    header.querySelectorAll(".zr-dept-item.is-open").forEach(item => {
+      if (item === exceto) return;
+      item.classList.remove("is-open");
+      item.querySelector("[data-submenu-toggle]")?.setAttribute("aria-expanded", "false");
+    });
+  }
+  nav.addEventListener("click", (event) => {
     const toggle = event.target.closest("[data-submenu-toggle]");
     if (toggle) {
-      const parent = toggle.dataset.submenuToggle;
-      const expanded = toggle.getAttribute("aria-expanded") === "true";
-      setSubmenu(parent, !expanded);
-      localStorage.setItem(`zr_admin_submenu_${parent}`, expanded ? "closed" : "open");
+      const item = toggle.closest(".zr-dept-item");
+      const abrir = !item.classList.contains("is-open");
+      header.classList.remove("zr-dismissed");
+      fecharSubmenus(item);
+      item.classList.toggle("is-open", abrir);
+      toggle.setAttribute("aria-expanded", String(abrir));
       return;
     }
+    // Departamento sem link próprio (só subitens): o rótulo também abre o submenu.
+    const semHref = event.target.closest("a.zr-dept-link:not([href])");
+    if (semHref) { semHref.closest(".zr-dept-item").querySelector("[data-submenu-toggle]")?.click(); return; }
     if (event.target.closest("a")) setMenu(false);
   });
+  document.addEventListener("click", (event) => { if (!event.target.closest(".zr-dept-item")) fecharSubmenus(); });
+  header.addEventListener("mouseleave", () => header.classList.remove("zr-dismissed"));
 
-  function setSubmenu(parent, expanded) {
-    const toggle = sidebar.querySelector(`[data-submenu-toggle="${parent}"]`);
-    const children = sidebar.querySelectorAll(`[data-submenu-parent="${parent}"]`);
-    toggle?.setAttribute("aria-expanded", String(expanded));
-    const label = adminSections.find(section => section.id === parent)?.label || parent;
-    toggle?.querySelector("b")?.replaceChildren(document.createTextNode(`${expanded ? "Recolher" : "Expandir"} submenu ${label}`));
-    children.forEach(link => { link.hidden = !expanded; });
+  // Perfil.
+  const profileBtn = header.querySelector("#btn-user-profile");
+  const profileMenu = header.querySelector("#zr-profile-menu");
+  function setProfile(open) {
+    profileMenu.hidden = !open;
+    profileBtn.setAttribute("aria-expanded", String(open));
   }
+  profileBtn.addEventListener("click", () => setProfile(profileMenu.hidden));
+  document.addEventListener("click", (event) => { if (!event.target.closest(".zr-profile-wrapper")) setProfile(false); });
 
-  const desktopSidebar = window.matchMedia("(min-width: 981px)");
-  function setCollapsed(preference) {
-    const collapsed = desktopSidebar.matches && preference;
-    document.body.classList.toggle("admin-sidebar-collapsed", collapsed);
-    const toggle = sidebar.querySelector("#admin-sidebar-toggle");
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "Expandir menu" : "Recolher menu";
-    toggle.querySelector("b").textContent = collapsed ? "Expandir menu lateral" : "Recolher menu lateral";
+  // Busca rápida (Ctrl/Cmd+K): lista as ferramentas que o operador pode acessar.
+  const searchInput = searchDialog.querySelector("#zr-search-input");
+  const searchResults = searchDialog.querySelector("#zr-search-results");
+  let resultadoAtivo = 0;
+  function ferramentasDisponiveis() {
+    const vistos = new Set();
+    return [...header.querySelectorAll(".zr-dept-nav a[href]")].map(link => ({ label: link.dataset.label || link.textContent.trim(), href: link.getAttribute("href") }))
+      .filter(item => { const chave = `${item.label}|${item.href}`; if (vistos.has(chave)) return false; vistos.add(chave); return true; });
   }
-  sidebar.querySelector("#admin-sidebar-toggle").addEventListener("click", () => {
-    const collapsed = !document.body.classList.contains("admin-sidebar-collapsed");
-    setCollapsed(collapsed);
-    localStorage.setItem("zr_admin_sidebar_collapsed", collapsed ? "1" : "0");
+  function renderResultados() {
+    const termo = searchInput.value.trim().toLowerCase();
+    const itens = ferramentasDisponiveis().filter(item => !termo || item.label.toLowerCase().includes(termo));
+    resultadoAtivo = Math.min(resultadoAtivo, Math.max(itens.length - 1, 0));
+    searchResults.innerHTML = itens.length
+      ? itens.map((item, indice) => `<li role="option" aria-selected="${indice === resultadoAtivo}"><a href="${item.href}" class="${indice === resultadoAtivo ? "is-active" : ""}">${item.label}</a></li>`).join("")
+      : '<li class="zr-search-empty">Nenhuma ferramenta encontrada.</li>';
+  }
+  function abrirBusca() {
+    if (!searchDialog.open) searchDialog.showModal();
+    searchInput.value = "";
+    resultadoAtivo = 0;
+    renderResultados();
+    searchInput.focus();
+  }
+  header.querySelector("#btn-global-search").addEventListener("click", abrirBusca);
+  searchInput.addEventListener("input", () => { resultadoAtivo = 0; renderResultados(); });
+  searchInput.addEventListener("keydown", (event) => {
+    const links = [...searchResults.querySelectorAll("a")];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!links.length) return;
+      resultadoAtivo = (resultadoAtivo + (event.key === "ArrowDown" ? 1 : -1) + links.length) % links.length;
+      renderResultados();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      links[resultadoAtivo]?.click();
+    }
   });
-  setCollapsed(localStorage.getItem("zr_admin_sidebar_collapsed") === "1");
-  desktopSidebar.addEventListener("change", () => {
-    setCollapsed(localStorage.getItem("zr_admin_sidebar_collapsed") === "1");
-    setMenu(false);
+  searchDialog.addEventListener("click", (event) => { if (event.target === searchDialog) searchDialog.close(); });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (searchDialog.open) searchDialog.close(); else abrirBusca();
+    } else if (event.key === "Escape") {
+      fecharSubmenus();
+      header.classList.add("zr-dismissed");
+      setProfile(false);
+      setMenu(false);
+    }
   });
 
-  const comercialHasActiveChild = ["consulta", "figurativa", "leads", "crm", "prospeccao"].includes(activeSection);
-  const comercialPreference = localStorage.getItem("zr_admin_submenu_comercial");
-  setSubmenu("comercial", comercialHasActiveChild || comercialPreference !== "closed");
-  const financeHasActiveChild = ["finance-payable", "finance-receivable", "finance-payment-methods"].includes(activeSection);
-  const financePreference = localStorage.getItem("zr_admin_submenu_finance");
-  setSubmenu("finance", financeHasActiveChild || financePreference !== "closed");
-  const juridicoHasActiveChild = ["portfolio", "legal"].includes(activeSection);
-  const juridicoPreference = localStorage.getItem("zr_admin_submenu_juridico");
-  setSubmenu("juridico", juridicoHasActiveChild || juridicoPreference !== "closed");
-  const productionHasActiveChild = activeSection === "finance-log";
-  const productionPreference = localStorage.getItem("zr_admin_submenu_production");
-  setSubmenu("production", productionHasActiveChild || productionPreference !== "closed");
-  const configHasActiveChild = [
-    "config-regras",
-    "config-propostas",
-    "config-rpi",
-    "config-clicksign",
-    "config-onboarding",
-    "config-feature-flags",
-    "reliability",
-    "observability",
-    "users",
-  ].includes(activeSection);
-  const configPreference = localStorage.getItem("zr_admin_submenu_configuracao");
-  setSubmenu("configuracao", configHasActiveChild || configPreference !== "closed");
-
-  document.body.prepend(overlay);
-  document.body.prepend(mobileHeader);
-  document.body.prepend(sidebar);
+  document.body.prepend(searchDialog);
+  document.body.prepend(header);
 }
 
 createAdminShell();
@@ -499,11 +565,18 @@ originalFetch("/v1/auth/me").then(async response => {
   const user = await response.json();
   document.querySelector("#admin-current-user").textContent = `${user.nome} · ${user.organizacao?.nome || user.perfil}`;
   aplicarMarcaDoEscritorio(user.organizacao?.marca, user.organizacao?.slug);
-  document.querySelectorAll(".admin-sidebar-brand, .admin-mobile-header .brand").forEach(link => {
+  document.querySelectorAll(".zr-logo-link").forEach(link => {
     link.href = user.destino || "/admin";
   });
-  document.querySelectorAll(".admin-sidebar-nav a").forEach((link) => {
-    const section = adminSections.find(item => item.href === link.getAttribute("href"));
+  // Perfil do operador no cabeçalho.
+  const partesNome = String(user.nome || "").trim().split(/\s+/).filter(Boolean);
+  const iniciais = ((partesNome[0]?.[0] || "") + (partesNome.length > 1 ? partesNome[partesNome.length - 1][0] : "")).toUpperCase() || "Z";
+  document.querySelector("#user-avatar-initials").textContent = iniciais;
+  document.querySelector("#user-display-name").textContent = partesNome[0] || "Operador";
+  document.querySelector("#user-display-role").textContent = user.perfil || "";
+  // Permissões: mesma regra de antes, agora sobre as abas e os subitens da barra superior.
+  document.querySelectorAll(".zr-dept-nav a").forEach((link) => {
+    const section = adminSections.find(item => item.id === link.dataset.sectionId);
     if (section?.id === "production" && user.perfil === "financeiro") {
       link.href = "/admin/producao/log-financeiro";
       link.dataset.permission = "finance.view";
@@ -517,12 +590,34 @@ originalFetch("/v1/auth/me").then(async response => {
       if (!permissions.some(permission => user.permissoes.includes(permission))) link.remove();
     }
   });
-  document.querySelectorAll(".admin-nav-parent-row").forEach(row => {
-    if (!row.querySelector("a")) row.remove();
-    const toggle = row.querySelector("[data-submenu-toggle]");
-    if (toggle && !document.querySelector(`[data-submenu-parent="${toggle.dataset.submenuToggle}"]`)) toggle.remove();
+  document.querySelectorAll(".zr-dept-item").forEach(item => {
+    const filhosRestantes = item.querySelectorAll(".zr-dept-menu a").length;
+    const linkProprio = item.querySelector(":scope > a");
+    if (!linkProprio && !filhosRestantes) { item.remove(); return; }
+    if (!linkProprio) {
+      // Sem permissão no departamento em si, mas com subitens liberados: a aba vira um rótulo que abre o submenu.
+      const rotulo = document.createElement("a");
+      rotulo.className = "zr-dept-link";
+      rotulo.dataset.sectionId = item.dataset.dept;
+      rotulo.innerHTML = `<span>${adminSections.find(sec => sec.id === item.dataset.dept)?.label || ""}</span>`;
+      item.prepend(rotulo);
+    }
+    if (!filhosRestantes) { item.querySelector("[data-submenu-toggle]")?.remove(); item.querySelector(".zr-dept-menu")?.remove(); }
   });
+  carregarContadorNotificacoes();
 });
+// Contador de não lidas do sino do cabeçalho (mesmo endpoint de rotinas usado no painel).
+async function carregarContadorNotificacoes() {
+  const resposta = await originalFetch("/v1/admin/notificacoes/rotinas").catch(() => null);
+  if (!resposta || !resposta.ok) return;
+  const dados = await resposta.json().catch(() => null);
+  const total = Number(dados?.total || 0);
+  const badge = document.querySelector("#notifications-count");
+  if (!badge) return;
+  badge.hidden = total <= 0;
+  badge.textContent = total > 99 ? "99+" : String(total);
+  document.querySelector("#btn-notifications")?.setAttribute("aria-label", total > 0 ? `Notificações (${total} pendentes)` : "Notificações");
+}
 document.querySelector("#admin-logout").addEventListener("click", async () => {
   await fetch("/v1/auth/logout", { method: "POST" }); location.href = "/login";
 });

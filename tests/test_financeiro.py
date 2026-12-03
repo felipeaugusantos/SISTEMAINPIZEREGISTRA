@@ -327,8 +327,10 @@ def test_interface_financeira_padroniza_tipografia_e_estados() -> None:
     assert 'label: "Contas a receber"' in shell
     assert 'class="${section.parent ? "admin-nav-subitem ' in shell
     assert 'data-submenu-toggle="${section.id}"' in shell
-    assert "localStorage.setItem(`zr_admin_submenu_${parent}`" in shell
-    assert "financeHasActiveChild" in shell
+    # Barra superior em 2 níveis: o submenu é suspenso (sem estado aberto persistido) e o
+    # departamento ativo vem de "section.id === activeSection || filhos.some(...)".
+    assert 'class="zr-dept-menu"' in shell
+    assert "filhos.some(item => item.id === activeSection)" in shell
 
 
 def _lancamento_teste(status_parcela: str = "aberta") -> LancamentoFinanceiro:

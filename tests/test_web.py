@@ -1173,3 +1173,26 @@ def test_admin_leads_filtro_de_origem_cobre_todos_os_valores_do_backend() -> Non
     for valor in ("landing", "importacao", "prospeccao", "operador"):
         assert f'value="{valor}"' in page
         assert f"{valor}:" in script
+
+
+def test_portal_cliente_detalhe_do_processo_com_rastreamento_de_11_etapas() -> None:
+    page = (web_dir / "portal-cliente.html").read_text(encoding="utf-8")
+    script = (web_dir / "static" / "portal-processo.js").read_text(encoding="utf-8")
+    styles = (web_dir / "static" / "portal-processo.css").read_text(encoding="utf-8")
+    portal_script = (web_dir / "static" / "portal-cliente.js").read_text(encoding="utf-8")
+    tokens = (web_dir / "static" / "styles.css").read_text(encoding="utf-8")
+
+    assert 'id="processo-detalhe"' in page and "portal-processo.js" in page
+    assert "data-processo-detalhe" in portal_script
+    for etapa in ("Início", "Coleta de Infos", "Conferência", "Pagamento da Taxa", "Formulário e Tese",
+                  "Protocolo", "Aguardando Publicação", "Exame Formal", "Oposição", "Exame de Mérito", "Decisão"):
+        assert f'"{etapa}"' in script
+    assert "Pedido definitivamente arquivado" in page
+    assert "Documentos aguardando aprovação interna para disponibilização." in script
+    # CSP style-src 'self': posição por classe, nunca por atributo style.
+    assert "style=" not in script and ".zr-pos-90" in styles and ".zr-fill-100" in styles
+    # Neon é exclusivo de botão de ação principal.
+    assert "00D15C" not in styles.upper() and "--zr-neon: #00D15C" in tokens
+    # Desfechos terminais (arquivado/inexistente) não exibem a régua e respostas antigas são descartadas.
+    assert "inexistente" in script and "Pedido considerado inexistente" in script
+    assert "geracao" in script and "minha !== geracao" in script

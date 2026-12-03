@@ -1,0 +1,39 @@
+/* Modernização visual Zé Registra -- módulo Financeiro (admin-financeiro*.html).
+   Somente CSS, escopado ao módulo; estrutura, IDs, colunas, status e ações intactos.
+   Neon (--zr-neon) só em botões de ação principal (inclui "pagar/baixar" das parcelas). */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) {
+  --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2);
+}
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(h1, h2, h3) { color: var(--zr-forest); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+/* Superfícies */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.finance-hero, .finance-card, .finance-metrics article, .finance-log-panel, .finance-log-metrics > *, .finance-entry, .finance-tabs, .finance-dialog) {
+  border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft);
+}
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-hero { background: linear-gradient(120deg, #fff, var(--zr-mint)); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-metrics article strong { color: var(--zr-forest); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-metrics article.danger strong { color: var(--zr-danger); }
+/* Abas */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-tabs a { color: var(--zr-text2); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-tabs a:hover { color: var(--zr-forest); background: var(--zr-mint); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-tabs a.active { background: var(--zr-green); color: #fff; }
+/* Tabelas e parcelas */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.finance-table, .finance-log-table) th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.finance-table, .finance-log-table) :is(th, td) { border-color: var(--zr-line); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.finance-table-scroll, .finance-log-table-wrap) { border-color: var(--zr-line); border-radius: var(--radius); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .installments { background: var(--zr-smoke); border-top-color: var(--zr-line); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .installment.overdue { background: #fdeceb; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-empty { border-color: var(--zr-sage); color: var(--zr-text2); }
+/* Status e natureza (semântica preservada) */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.nature.receber, .finance-status.pago) { color: var(--zr-green-dark); background: var(--zr-mint); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .nature.pagar { color: var(--zr-danger); background: #fbe7e5; }
+/* Campos */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea) { border-color: var(--zr-line); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.primary-button, .mini-button.pay) { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.primary-button, .mini-button.pay):hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.secondary-button, .edit-entry, .mini-button:not(.pay)) { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.secondary-button, .edit-entry, .mini-button:not(.pay)):hover:not(:disabled) { background: var(--zr-mint); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .cancel-entry { background: #fff; color: var(--zr-danger); border-color: var(--zr-danger); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .cancel-entry:hover { background: var(--zr-danger); color: #fff; }

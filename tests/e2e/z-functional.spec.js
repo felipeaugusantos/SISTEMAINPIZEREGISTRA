@@ -173,21 +173,25 @@ test('Jurídico: simular e confirmar reprocessamento conclui a operação real',
 });
 
 test('menu e identidade continuam funcionais ao passar do desktop para celular', async () => {
+  const logoPadrao = '/static/assets/ze-registra-logo-tema-claro.png';
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/admin');
-  await page.locator('#admin-sidebar-toggle').click();
+  await expect(page.locator('#dept-nav')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 900 });
-  await page.locator('.admin-menu-toggle').click();
-  const link = page.locator('.admin-sidebar-nav a[data-submenu-parent=comercial][href="/admin/consulta"]');
+  await expect(page.locator('#dept-nav')).toBeHidden();
+  await page.locator('#btn-mobile-menu').click();
+  await page.locator('[data-submenu-toggle=comercial]').click();
+  const link = page.locator('.zr-dept-menu a[data-submenu-parent=comercial][href="/admin/consulta"]');
   await expect(link).toBeVisible();
   await link.click();
   await expect(page).toHaveURL(/\/admin\/consulta$/);
-  const image = page.locator('.admin-sidebar-brand img');
+  const image = page.locator('.zr-logo');
   const user = await (await context.request.get('/v1/auth/me')).json();
   const officialHost = new URL(page.url()).hostname === 'app.zeregistra.com.br';
-  const expectedImage = officialHost ? '/static/assets/personagem.png?v=1' : user.organizacao?.marca?.logo_url || '/static/assets/personagem.png?v=1';
+  const expectedImage = officialHost ? logoPadrao : user.organizacao?.marca?.logo_url || logoPadrao;
   await expect(image).toHaveAttribute('src', expectedImage);
   expect(await image.evaluate(el => el.complete && el.naturalWidth > 0)).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('body')).toHaveClass(/admin-sidebar-collapsed/);
+  await expect(page.locator('#dept-nav')).toBeVisible();
+  await expect(page.locator('#btn-mobile-menu')).toBeHidden();
 });

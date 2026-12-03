@@ -1,0 +1,21 @@
+/* Modernização visual Zé Registra -- Central de Relatórios (admin-relatorios.html).
+   Somente CSS, escopado à seção; estrutura, IDs, relatórios e links intactos.
+   Neon (--zr-neon) só em botões de ação principal. */
+[data-admin-section="reports"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="reports"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="reports"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="reports"] .reports-hero { border-color: var(--zr-line); border-radius: var(--radius); background: linear-gradient(120deg, #fff, var(--zr-mint)); box-shadow: var(--shadow-soft); }
+[data-admin-section="reports"] .reports-hero p:not(.eyebrow), [data-admin-section="reports"] .reports-generated-at { color: var(--zr-text2); }
+[data-admin-section="reports"] .reports-notice { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); color: var(--zr-text2); }
+[data-admin-section="reports"] .report-card { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="reports"] .report-card:hover { border-color: var(--zr-green); }
+[data-admin-section="reports"] .report-card-icon { color: var(--zr-green); background: var(--zr-mint); }
+[data-admin-section="reports"] .report-card p:not(.eyebrow), [data-admin-section="reports"] .report-card small { color: var(--zr-text2); }
+[data-admin-section="reports"] .report-link { border-color: var(--zr-green); border-radius: 9999px; color: var(--zr-green); background: #fff; }
+[data-admin-section="reports"] .report-link:hover { background: var(--zr-mint); color: var(--zr-green-dark); }
+[data-admin-section="reports"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="reports"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="reports"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="reports"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="reports"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="reports"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

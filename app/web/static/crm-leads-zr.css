@@ -1,0 +1,34 @@
+/* Modernização visual Zé Registra -- CRM e Leads (admin-crm.html / admin-leads.html).
+   Somente CSS, escopado às duas seções; estrutura, IDs, colunas e dados intactos.
+   Carregado depois de ze-brand.css: o neon (--zr-neon) fica só nos botões de ação principal. */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) {
+  --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2);
+  --ze-green: var(--zr-green); --ze-green-deep: var(--zr-green-dark); --ze-radius: var(--radius);
+  --ze-shadow: var(--shadow-soft);
+}
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(h1, h2, h3) { color: var(--zr-forest); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+/* Cartões e superfícies */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.crm-hero, .crm-card, .lead-card, .leads-table-shell, .admin-filters, .crm-metrics article, .lead-metrics article, .crm-priority, .crm-kanban-column) {
+  border-color: var(--zr-line); border-radius: var(--radius); box-shadow: var(--shadow-soft);
+}
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.leads-table th, .crm-kanban-column > header) { background: var(--zr-smoke); color: var(--zr-green-dark); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.leads-table td, .leads-table th) { border-color: var(--zr-line); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .leads-table tbody tr:hover { background: var(--zr-mint); }
+/* Abas / filtros ativos */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.lead-view-button.active, .crm-stage.active, .crm-priority.active) { background: var(--zr-green); border-color: var(--zr-green); color: #fff; }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.lead-view-switch, .lead-view-toolbar) { border-color: var(--zr-line); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .crm-priority:hover { border-color: var(--zr-green); }
+/* Campos */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(input, select, textarea) { border-color: var(--zr-line); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões: neon só na ação principal */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .primary-button:disabled { background: var(--zr-smoke); border-color: var(--zr-line); color: var(--zr-sage); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .danger-button { border-color: var(--zr-danger); color: var(--zr-danger); background: #fff; }
+/* Diálogos */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) dialog { border-radius: var(--radius); border-color: var(--zr-line); }
+:is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.crm-card, .lead-card, .leads-table-shell, .admin-filters, .crm-metrics article, .lead-metrics article) { background: #fff; }

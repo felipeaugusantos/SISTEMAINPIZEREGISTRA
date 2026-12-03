@@ -1,0 +1,27 @@
+/* Modernização visual Zé Registra -- Produção e auditoria (admin-producao.html).
+   Somente CSS, escopado à seção; estrutura, IDs, colunas e dados intactos.
+   Resultados de auditoria (sucesso/falha) e severidade mantêm suas cores semânticas.
+   Neon (--zr-neon) só em botões de ação principal. */
+[data-admin-section="production"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="production"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="production"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="production"] .section-hint { color: var(--zr-text2); }
+/* Superfícies */
+[data-admin-section="production"] :is(.production-version-card, .lead-metrics > div, .leads-table-shell) {
+  border-color: var(--zr-line); border-radius: var(--radius); background: #fff;
+}
+[data-admin-section="production"] :is(.production-version-card, .lead-metrics > div, .leads-table-shell) { box-shadow: var(--shadow-soft); }
+[data-admin-section="production"] .lead-metrics span { color: var(--zr-green-dark); }
+[data-admin-section="production"] .lead-metrics strong { color: var(--zr-forest); }
+[data-admin-section="production"] .engine-version { color: var(--zr-green-dark); background: var(--zr-mint); }
+/* Tabela de auditoria */
+[data-admin-section="production"] .leads-table th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+[data-admin-section="production"] .leads-table :is(th, td) { border-color: var(--zr-line); }
+[data-admin-section="production"] .leads-table tbody tr:hover { background: var(--zr-mint); }
+/* Botões */
+[data-admin-section="production"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="production"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="production"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="production"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }
+[data-admin-section="production"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="production"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }

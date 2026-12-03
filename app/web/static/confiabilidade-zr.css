@@ -1,0 +1,31 @@
+/* Modernização visual Zé Registra -- Confiabilidade e LGPD (admin-confiabilidade.html).
+   Somente CSS, escopado à seção; estrutura, IDs, formulários, MFA, retenção e política intactos.
+   O verde neon (--zr-neon) só aparece em botões de ação principal. */
+[data-admin-section="reliability"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="reliability"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="reliability"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="reliability"] .admin-overview-hero { border-bottom-color: var(--zr-line); }
+[data-admin-section="reliability"] :is(.section-hint, .field-hint, .reliability-context) { color: var(--zr-text2); }
+/* Métricas de uso e processamento */
+[data-admin-section="reliability"] .overview-primary-metrics article { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="reliability"] .overview-primary-metrics strong { color: var(--zr-forest); }
+[data-admin-section="reliability"] .overview-primary-metrics span { color: var(--zr-green-dark); letter-spacing: .08em; }
+/* Formulários e grupos */
+[data-admin-section="reliability"] .reliability-form fieldset { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }
+[data-admin-section="reliability"] .reliability-form legend { color: var(--zr-green-dark); }
+[data-admin-section="reliability"] .branding-logo-editor { border-color: var(--zr-sage); border-radius: var(--radius); background: #fff; }
+[data-admin-section="reliability"] .privacy-policy-item,
+[data-admin-section="reliability"] .social-identity-card { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="reliability"] .privacy-policy-item:hover { border-color: var(--zr-green); }
+[data-admin-section="reliability"] .consent-label input[type="checkbox"].consent-checkbox { accent-color: var(--zr-green); }
+/* MFA */
+[data-admin-section="reliability"] .mfa-panel,
+[data-admin-section="reliability"] .mfa-recovery { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }
+/* Campos */
+[data-admin-section="reliability"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="reliability"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões */
+[data-admin-section="reliability"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="reliability"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="reliability"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="reliability"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

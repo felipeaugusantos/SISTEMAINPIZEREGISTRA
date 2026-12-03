@@ -1,0 +1,19 @@
+/* Modernização visual Zé Registra -- Login do Centro de Operações (login.html).
+   Somente CSS, escopado a .ops-login-shell e ao tema claro; formulário, IDs, MFA, login social,
+   recuperação de senha e logo (ops-login-brand.css) intactos. O tema escuro mantém o visual atual.
+   O neon (--zr-neon) só aparece no botão de ação principal (Entrar). */
+html:not(.dark) .ops-login-shell { border-color: var(--zr-line); box-shadow: 0 24px 60px -24px rgb(0 61 26 / .28); }
+html:not(.dark) .ops-login-shell .portal-brand-panel { background: linear-gradient(145deg, var(--zr-forest), var(--zr-green-dark) 62%, var(--zr-green)); }
+html:not(.dark) .ops-login-shell .portal-benefits span { color: var(--zr-mint); }
+/* Cartão de acesso */
+html:not(.dark) .ops-login-shell .portal-card-heading .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+html:not(.dark) .ops-login-shell .portal-card-heading h2 { color: var(--zr-forest); }
+html:not(.dark) .ops-login-shell .portal-card-heading p:not(.eyebrow), html:not(.dark) .ops-login-shell .portal-security { color: var(--zr-text2); }
+/* Campos */
+html:not(.dark) .ops-login-shell .portal-login-card input { border-color: var(--zr-line); border-radius: 12px; }
+html:not(.dark) .ops-login-shell .portal-login-card input:focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões */
+html:not(.dark) .ops-login-shell .portal-submit { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); border-radius: 9999px; font-weight: 700; }
+html:not(.dark) .ops-login-shell .auth-secondary-link { border-color: var(--zr-green); color: var(--zr-green); background: #fff; border-radius: 9999px; text-decoration: none; }
+html:not(.dark) .ops-login-shell .auth-secondary-link:hover { background: var(--zr-mint); color: var(--zr-green-dark); }
+html:not(.dark) .ops-login-shell .auth-divider::before, html:not(.dark) .ops-login-shell .auth-divider::after { background: var(--zr-line); }

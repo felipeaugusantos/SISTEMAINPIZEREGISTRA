@@ -1,0 +1,32 @@
+/* Modernização visual Zé Registra -- Configuração do WhatsApp (admin-whatsapp.html).
+   Somente CSS, escopado à seção; estrutura, IDs, formulário, filtros, status e tabelas intactos.
+   Selos de estado (ok/alerta/erro) mantêm o significado; o neon (--zr-neon) só em botão primário. */
+[data-admin-section="config-whatsapp"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); --forest: var(--zr-green); }
+[data-admin-section="config-whatsapp"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="config-whatsapp"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="config-whatsapp"] .admin-overview-hero { border-bottom-color: var(--zr-line); }
+/* Cartões de status, aviso e ajuda */
+[data-admin-section="config-whatsapp"] .wa-status-item { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="config-whatsapp"] .wa-status-item span { color: var(--zr-green-dark); letter-spacing: .04em; }
+[data-admin-section="config-whatsapp"] .wa-status-item strong { color: var(--zr-forest); }
+[data-admin-section="config-whatsapp"] .wa-status-item .ok { color: var(--zr-green); }
+[data-admin-section="config-whatsapp"] .wa-aviso { border-color: var(--zr-sage); border-radius: var(--radius); background: var(--zr-smoke); color: var(--zr-text2); }
+[data-admin-section="config-whatsapp"] .wa-ajuda { color: var(--zr-text2); }
+/* Selos */
+[data-admin-section="config-whatsapp"] .wa-selo { border-color: var(--zr-line); background: #fff; }
+[data-admin-section="config-whatsapp"] .wa-selo.ok { color: var(--zr-green-dark); background: var(--zr-mint); border-color: var(--zr-sage); }
+[data-admin-section="config-whatsapp"] .wa-selo.alerta { color: #8a5d0a; background: #fbf0d7; }
+[data-admin-section="config-whatsapp"] .wa-selo.erro { color: #923225; background: #fbe7e5; }
+/* Tabelas */
+[data-admin-section="config-whatsapp"] .wa-tabela-rolavel { border: 1px solid var(--zr-line); border-radius: var(--radius); }
+[data-admin-section="config-whatsapp"] .wa-tabela th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+[data-admin-section="config-whatsapp"] .wa-tabela :is(th, td) { border-bottom-color: var(--zr-line); }
+/* Campos */
+[data-admin-section="config-whatsapp"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="config-whatsapp"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="config-whatsapp"] input[type="checkbox"] { accent-color: var(--zr-green); }
+/* Botões */
+[data-admin-section="config-whatsapp"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="config-whatsapp"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="config-whatsapp"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="config-whatsapp"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

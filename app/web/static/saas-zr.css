@@ -1,0 +1,27 @@
+/* Modernização visual Zé Registra -- Empresas e planos (admin-saas.html).
+   Somente CSS, escopado à seção; estrutura, IDs, lista de organizações, diálogos, planos e acessos por módulo intactos.
+   O neon (--zr-neon) só aparece em botão de ação principal. */
+[data-admin-section="saas"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); --forest: var(--zr-green); }
+[data-admin-section="saas"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="saas"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="saas"] .admin-overview-hero { border-bottom-color: var(--zr-line); }
+[data-admin-section="saas"] :is(.form-help, .section-hint) { color: var(--zr-text2); }
+/* Lista de organizações */
+[data-admin-section="saas"] .user-row { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="saas"] .user-row:hover { border-color: var(--zr-green); }
+[data-admin-section="saas"] .role-badge { color: var(--zr-green-dark); background: var(--zr-mint); }
+/* Diálogos e acesso por módulo */
+[data-admin-section="saas"] .user-dialog { border-radius: var(--radius); border-color: var(--zr-line); }
+[data-admin-section="saas"] .module-access-fieldset { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }
+[data-admin-section="saas"] .module-access-fieldset legend { color: var(--zr-green-dark); font-weight: 700; }
+[data-admin-section="saas"] .dialog-close { border-color: var(--zr-line); }
+[data-admin-section="saas"] .dialog-close:hover { border-color: var(--zr-green); color: var(--zr-green); }
+/* Campos */
+[data-admin-section="saas"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="saas"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="saas"] input[type="checkbox"] { accent-color: var(--zr-green); }
+/* Botões */
+[data-admin-section="saas"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="saas"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="saas"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="saas"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

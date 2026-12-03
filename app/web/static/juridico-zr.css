@@ -1,0 +1,37 @@
+/* Modernização visual Zé Registra -- Jurídico (admin-juridico.html).
+   Somente CSS, escopado ao módulo; estrutura, IDs, prazos, status e ações intactos.
+   Semântica de prazo (vencido, a vencer, não confirmado) preservada.
+   Neon (--zr-neon) só em botões de ação principal. */
+[data-admin-section="legal"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); }
+[data-admin-section="legal"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="legal"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+/* Superfícies */
+[data-admin-section="legal"] :is(.legal-hero, .legal-card, .legal-intake, .legal-metrics > *, .legal-management-metrics > *, .legal-process-group, .legal-governance-card, .legal-policy-card, .legal-stabilization-card, .kanban-card, .legal-dialog) {
+  border-color: var(--zr-line); border-radius: var(--radius); background: #fff;
+}
+[data-admin-section="legal"] :is(.legal-hero, .legal-card, .legal-governance-card, .legal-policy-card, .legal-stabilization-card, .kanban-card) { box-shadow: var(--shadow-soft); }
+[data-admin-section="legal"] .legal-hero { background: linear-gradient(120deg, #fff, var(--zr-mint)); }
+[data-admin-section="legal"] .legal-section-help, [data-admin-section="legal"] .legal-disclaimer { color: var(--zr-text2); }
+[data-admin-section="legal"] .legal-process-number, [data-admin-section="legal"] .legal-process-number:hover { color: var(--zr-green); }
+[data-admin-section="legal"] .legal-badge.ready, [data-admin-section="legal"] .legal-badge.legal-badge-ok { color: var(--zr-green-dark); background: var(--zr-mint); }
+[data-admin-section="legal"] .legal-empty, [data-admin-section="legal"] .kanban-empty { border-color: var(--zr-sage); color: var(--zr-text2); }
+/* Abas de visão (lista / kanban / calendário) */
+[data-admin-section="legal"] .legal-view-toggle { border-color: var(--zr-line); background: var(--zr-smoke); }
+[data-admin-section="legal"] .view-tab { color: var(--zr-text2); }
+[data-admin-section="legal"] .view-tab.active { background: var(--zr-green); border-color: var(--zr-green); color: #fff; }
+/* Kanban */
+[data-admin-section="legal"] .kanban-column { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }
+[data-admin-section="legal"] .kanban-column.drag-over { border-color: var(--zr-green); background: var(--zr-mint); }
+[data-admin-section="legal"] .kanban-column > header b { color: var(--zr-green); }
+/* Checklist */
+[data-admin-section="legal"] .checklist-progress-bar { background: var(--zr-smoke); }
+[data-admin-section="legal"] .checklist-progress-bar > i { background: var(--zr-green); }
+[data-admin-section="legal"] .checklist-chip.done { color: var(--zr-green-dark); background: var(--zr-mint); }
+/* Campos */
+[data-admin-section="legal"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="legal"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+/* Botões */
+[data-admin-section="legal"] :is(.primary-button, .legal-filter button[type="submit"]) { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="legal"] :is(.primary-button, .legal-filter button[type="submit"]):hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="legal"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="legal"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

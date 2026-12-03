@@ -10,6 +10,7 @@
 [data-admin-section="config-rpi"] .rpi-query-hero p:not(.eyebrow) { color: var(--zr-text2); }
 [data-admin-section="config-rpi"] :is(.rpi-result, .rpi-revista) { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; }
 [data-admin-section="config-rpi"] :is(.rpi-result, .rpi-revista):hover { border-color: var(--zr-green); }
+[data-admin-section="config-rpi"] .rpi-revista.selected { border-color: var(--zr-green); background: var(--zr-mint); }
 [data-admin-section="config-rpi"] :is(.rpi-result-meta, .rpi-empty, #rpi-query-count) { color: var(--zr-text2); }
 /* Campos */
 [data-admin-section="config-rpi"] :is(input, select, textarea) { border-color: var(--zr-line); }

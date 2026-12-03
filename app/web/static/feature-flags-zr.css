@@ -1,0 +1,27 @@
+/* Modernização visual Zé Registra -- Feature flags (admin-feature-flags.html).
+   Somente CSS, escopado à seção; estrutura, IDs, cadastro, rollout, monitoramento e organizações intactos.
+   O neon (--zr-neon) só aparece em botão de ação principal. */
+[data-admin-section="config-feature-flags"] { --line: var(--zr-line); --border: var(--zr-line); --muted: var(--zr-text2); --forest: var(--zr-green); }
+[data-admin-section="config-feature-flags"] :is(h1, h2, h3) { color: var(--zr-forest); }
+[data-admin-section="config-feature-flags"] .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+[data-admin-section="config-feature-flags"] .admin-heading p { color: var(--zr-text2); }
+/* Cartões de flag */
+[data-admin-section="config-feature-flags"] .ff-card { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow-soft); }
+[data-admin-section="config-feature-flags"] .ff-rollout { border-top-color: var(--zr-line); }
+[data-admin-section="config-feature-flags"] :is(.ff-rollout-status, .ff-reclamacoes, .ff-ativacao-info) { color: var(--zr-text2); }
+[data-admin-section="config-feature-flags"] .admin-filters { border-color: var(--zr-line); border-radius: var(--radius); background: #fff; }
+/* Tabelas */
+[data-admin-section="config-feature-flags"] .table-wrap { border-color: var(--zr-line); border-radius: var(--radius); }
+[data-admin-section="config-feature-flags"] .table-wrap th { background: var(--zr-smoke); color: var(--zr-green-dark); }
+[data-admin-section="config-feature-flags"] .table-wrap td { border-bottom-color: var(--zr-line); }
+/* Campos */
+[data-admin-section="config-feature-flags"] :is(input, select, textarea) { border-color: var(--zr-line); }
+[data-admin-section="config-feature-flags"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="config-feature-flags"] input[type="checkbox"] { accent-color: var(--zr-green); }
+/* Botões */
+[data-admin-section="config-feature-flags"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+[data-admin-section="config-feature-flags"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+[data-admin-section="config-feature-flags"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
+[data-admin-section="config-feature-flags"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }
+[data-admin-section="config-feature-flags"] .ff-excluir { border-color: var(--zr-danger); color: var(--zr-danger); }
+[data-admin-section="config-feature-flags"] .ff-excluir:hover:not(:disabled) { background: var(--zr-danger); color: #fff; }

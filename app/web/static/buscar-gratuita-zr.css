@@ -1,0 +1,20 @@
+/* Modernização visual Zé Registra -- busca gratuita (buscar-gratuita.html).
+   Somente CSS; formulário, nomes de campos e JS intactos. Esta página não carrega
+   styles.css, então os tokens necessários são declarados aqui. O verde neon fica só no botão de ação. */
+:root {
+  --zr-green: #00873d; --zr-green-dark: #006b30; --zr-forest: #003d1a;
+  --zr-neon: #00d15c; --zr-hover: #00a347; --zr-text2: #2d4036; --zr-line: #d1ded8;
+}
+body { background: linear-gradient(180deg, #e6f5ed 0%, #f0f4f2 60%); color: var(--zr-forest); }
+.card { background: #fff; border-color: var(--zr-line); border-radius: 24px; }
+.eyebrow { color: var(--zr-green-dark); letter-spacing: .12em; }
+h1 { font-family: inherit; font-weight: 800; letter-spacing: -.02em; color: var(--zr-forest); }
+p { color: var(--zr-text2); }
+label { color: var(--zr-forest); }
+input { border-color: var(--zr-line); }
+input:focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+.consent-checkbox { accent-color: var(--zr-green); }
+button { font-family: inherit; border-radius: 9999px; background: var(--zr-neon); color: var(--zr-forest); font-weight: 700; }
+button:hover:not(:disabled) { background: var(--zr-hover); color: #fff; }
+button:focus-visible { outline: 3px solid var(--zr-forest); outline-offset: 2px; }
+.status { background: #e6f5ed; color: var(--zr-forest); }

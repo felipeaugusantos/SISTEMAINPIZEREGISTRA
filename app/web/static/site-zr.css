@@ -27,3 +27,5 @@
 .site-zr .institutional-cta .eyebrow { color: #bce6cc; }
 /* Foco por teclado sempre visível nos botões de ação */
 .site-zr :is(.primary-button, .nav-cta):focus-visible { outline: 3px solid var(--zr-forest); outline-offset: 2px; }
+/* Botão-link sem sublinhado (retorno de checkout etc.) */
+.site-zr a.primary-button { text-decoration: none; }

@@ -13,6 +13,8 @@ const PUBLICAS = [
   ["privacidade", "/privacidade", "privacidade.html"],
   ["login", "/login", "login.html"],
   ["esqueci-senha", "/esqueci-senha", "esqueci-senha.html"],
+  ["buscar-gratuita", "/buscar-gratuita", "buscar-gratuita.html"],
+  ["checkout-retorno", "/contratacao/retorno", "checkout-retorno.html"],
 ];
 const ADMIN = [
   ["admin-painel", "/admin", "admin.html"],

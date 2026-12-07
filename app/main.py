@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -71,6 +71,7 @@ from app.api.usuarios import router as usuarios_router
 from app.api.versoes_sistema import router as versoes_sistema_router
 from app.api.vigilancia import router as vigilancia_router
 from app.api.visual import router as visual_router
+from app.asset_versioning import pagina_html
 from app.auth import exigir_permissao, exigir_qualquer_permissao, obter_usuario_atual
 from app.database import get_session
 from app.models import EventoOperacional, RpiImportacao, RpiSyncEstado, RpiSyncExecucao
@@ -82,6 +83,7 @@ from app.settings import get_settings
 
 settings = get_settings()
 web_dir = Path(__file__).resolve().parent / "web"
+static_dir = web_dir / "static"
 
 
 async def exigir_chave_health(x_health_key: str | None = Header(default=None)) -> None:
@@ -198,94 +200,90 @@ app.include_router(pagamentos_admin_router)
 app.include_router(pagamentos_webhook_router)
 app.include_router(conciliacao_router)
 app.include_router(nfse_router)
-app.mount("/static", StaticFiles(directory=web_dir / "static"), name="static")
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 
 @app.get("/", include_in_schema=False)
-async def pagina_inicial() -> FileResponse:
-    return FileResponse(web_dir / "index.html")
+async def pagina_inicial() -> HTMLResponse:
+    return pagina_html(web_dir / "index.html", static_dir)
 
 
 @app.get("/contratacao/retorno", include_in_schema=False)
-async def retorno_checkout_contratacao() -> FileResponse:
+async def retorno_checkout_contratacao() -> HTMLResponse:
     """Página pública de retorno do Checkout para contratação assistida."""
-    return FileResponse(web_dir / "checkout-retorno.html")
+    return pagina_html(web_dir / "checkout-retorno.html", static_dir)
 
 
 @app.get("/buscar-gratuita", include_in_schema=False)
-async def pagina_busca_gratuita() -> FileResponse:
-    return FileResponse(web_dir / "buscar-gratuita.html")
+async def pagina_busca_gratuita() -> HTMLResponse:
+    return pagina_html(web_dir / "buscar-gratuita.html", static_dir)
 
 
 @app.get("/processos/{numero}", include_in_schema=False)
-async def pagina_detalhe_processo(numero: str) -> FileResponse:
-    return FileResponse(web_dir / "processo.html")
+async def pagina_detalhe_processo(numero: str) -> HTMLResponse:
+    return pagina_html(web_dir / "processo.html", static_dir)
 
 
 @app.get("/relatorios/{pesquisa_id}", include_in_schema=False)
-async def pagina_relatorio(pesquisa_id: str) -> FileResponse:
-    return FileResponse(web_dir / "relatorio.html")
+async def pagina_relatorio(pesquisa_id: str) -> HTMLResponse:
+    return pagina_html(web_dir / "relatorio.html", static_dir)
 
 
 @app.get("/login", include_in_schema=False)
-async def pagina_login() -> FileResponse:
-    return FileResponse(web_dir / "login.html")
+async def pagina_login() -> HTMLResponse:
+    return pagina_html(web_dir / "login.html", static_dir)
 
 
 @app.get("/alterar-senha", include_in_schema=False)
-async def pagina_alterar_senha() -> FileResponse:
-    return FileResponse(web_dir / "alterar-senha.html")
+async def pagina_alterar_senha() -> HTMLResponse:
+    return pagina_html(web_dir / "alterar-senha.html", static_dir)
 
 
 @app.get("/esqueci-senha", include_in_schema=False)
-async def pagina_esqueci_senha() -> FileResponse:
-    return FileResponse(web_dir / "esqueci-senha.html")
+async def pagina_esqueci_senha() -> HTMLResponse:
+    return pagina_html(web_dir / "esqueci-senha.html", static_dir)
 
 
 @app.get("/configurar-mfa", include_in_schema=False)
-async def pagina_configurar_mfa() -> FileResponse:
-    return FileResponse(web_dir / "configurar-mfa.html")
+async def pagina_configurar_mfa() -> HTMLResponse:
+    return pagina_html(web_dir / "configurar-mfa.html", static_dir)
 
 
 @app.get("/redefinir-senha", include_in_schema=False)
-async def pagina_redefinir_senha() -> FileResponse:
-    return FileResponse(web_dir / "redefinir-senha.html")
+async def pagina_redefinir_senha() -> HTMLResponse:
+    return pagina_html(web_dir / "redefinir-senha.html", static_dir)
 
 
 @app.get("/privacidade/excluir-meus-dados", include_in_schema=False)
-async def pagina_solicitar_exclusao() -> FileResponse:
-    return FileResponse(web_dir / "privacidade-solicitar-exclusao.html")
+async def pagina_solicitar_exclusao() -> HTMLResponse:
+    return pagina_html(web_dir / "privacidade-solicitar-exclusao.html", static_dir)
 
 
 @app.get("/privacidade/confirmar-exclusao", include_in_schema=False)
-async def pagina_confirmar_exclusao() -> FileResponse:
-    return FileResponse(web_dir / "privacidade-confirmar-exclusao.html")
+async def pagina_confirmar_exclusao() -> HTMLResponse:
+    return pagina_html(web_dir / "privacidade-confirmar-exclusao.html", static_dir)
 
 
 @app.get("/admin/leads", include_in_schema=False, dependencies=[Depends(exigir_permissao("leads.view"))])
-async def painel_leads() -> FileResponse:
-    return FileResponse(web_dir / "admin-leads.html")
+async def painel_leads() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-leads.html", static_dir)
 
 
 @app.get("/admin", include_in_schema=False, dependencies=[Depends(exigir_permissao("dashboard.view"))])
-async def painel_administrativo() -> FileResponse:
-    return FileResponse(web_dir / "admin.html")
+async def painel_administrativo() -> HTMLResponse:
+    return pagina_html(web_dir / "admin.html", static_dir)
 
 
 @app.get(
     "/admin/relatorios",
     include_in_schema=False,
     dependencies=[
-        Depends(
-            exigir_qualquer_permissao(
-                "leads.view", "crm.view", "finance.view", "legal.view", "portfolio.view"
-            )
-        )
+        Depends(exigir_qualquer_permissao("leads.view", "crm.view", "finance.view", "legal.view", "portfolio.view"))
     ],
 )
-async def painel_relatorios() -> FileResponse:
+async def painel_relatorios() -> HTMLResponse:
     """Catálogo de relatórios; cada relatório continua protegido pelo módulo de origem."""
-    return FileResponse(web_dir / "admin-relatorios.html")
+    return pagina_html(web_dir / "admin-relatorios.html", static_dir)
 
 
 @app.get(
@@ -293,18 +291,18 @@ async def painel_relatorios() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("dashboard.view"))],
 )
-async def painel_atualizacoes() -> FileResponse:
-    return FileResponse(web_dir / "admin-atualizacoes.html")
+async def painel_atualizacoes() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-atualizacoes.html", static_dir)
 
 
 @app.get("/admin/feature-flags", include_in_schema=False, dependencies=[Depends(exigir_superadmin)])
-async def painel_feature_flags() -> FileResponse:
-    return FileResponse(web_dir / "admin-feature-flags.html")
+async def painel_feature_flags() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-feature-flags.html", static_dir)
 
 
 @app.get("/admin/atualizacoes/cadastrar", include_in_schema=False, dependencies=[Depends(exigir_superadmin)])
-async def painel_atualizacoes_cadastro() -> FileResponse:
-    return FileResponse(web_dir / "admin-atualizacoes-cadastro.html")
+async def painel_atualizacoes_cadastro() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-atualizacoes-cadastro.html", static_dir)
 
 
 @app.get(
@@ -312,8 +310,8 @@ async def painel_atualizacoes_cadastro() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("production.view"))],
 )
-async def painel_configuracao_clicksign() -> FileResponse:
-    return FileResponse(web_dir / "admin-clicksign.html")
+async def painel_configuracao_clicksign() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-clicksign.html", static_dir)
 
 
 @app.get(
@@ -321,8 +319,8 @@ async def painel_configuracao_clicksign() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("dashboard.view"))],
 )
-async def painel_configuracao_onboarding() -> FileResponse:
-    return FileResponse(web_dir / "admin-onboarding.html")
+async def painel_configuracao_onboarding() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-onboarding.html", static_dir)
 
 
 @app.get(
@@ -330,8 +328,8 @@ async def painel_configuracao_onboarding() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_consulta() -> FileResponse:
-    return FileResponse(web_dir / "admin-consulta.html")
+async def painel_consulta() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-consulta.html", static_dir)
 
 
 @app.get(
@@ -339,8 +337,8 @@ async def painel_consulta() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_consulta_relatorio(pesquisa_id: str) -> FileResponse:
-    return FileResponse(web_dir / "admin-consulta.html")
+async def painel_consulta_relatorio(pesquisa_id: str) -> HTMLResponse:
+    return pagina_html(web_dir / "admin-consulta.html", static_dir)
 
 
 @app.get(
@@ -348,8 +346,8 @@ async def painel_consulta_relatorio(pesquisa_id: str) -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_figurativa() -> FileResponse:
-    return FileResponse(web_dir / "admin-figurativa.html")
+async def painel_figurativa() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-figurativa.html", static_dir)
 
 
 @app.get(
@@ -357,8 +355,8 @@ async def painel_figurativa() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_pesquisas() -> FileResponse:
-    return FileResponse(web_dir / "admin-leads.html")
+async def painel_pesquisas() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-leads.html", static_dir)
 
 
 @app.get(
@@ -366,8 +364,8 @@ async def painel_pesquisas() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("portfolio.view"))],
 )
-async def painel_processos_monitorados() -> FileResponse:
-    return FileResponse(web_dir / "admin-carteira.html")
+async def painel_processos_monitorados() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-carteira.html", static_dir)
 
 
 @app.get(
@@ -375,8 +373,8 @@ async def painel_processos_monitorados() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("prospeccao.view"))],
 )
-async def painel_prospeccao() -> FileResponse:
-    return FileResponse(web_dir / "admin-prospeccao.html")
+async def painel_prospeccao() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-prospeccao.html", static_dir)
 
 
 @app.get(
@@ -384,8 +382,8 @@ async def painel_prospeccao() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("legal.view"))],
 )
-async def painel_operacao_juridica() -> FileResponse:
-    return FileResponse(web_dir / "admin-juridico.html")
+async def painel_operacao_juridica() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-juridico.html", static_dir)
 
 
 @app.get(
@@ -393,8 +391,8 @@ async def painel_operacao_juridica() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("crm.view"))],
 )
-async def painel_crm() -> FileResponse:
-    return FileResponse(web_dir / "admin-crm.html")
+async def painel_crm() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-crm.html", static_dir)
 
 
 @app.get(
@@ -402,8 +400,8 @@ async def painel_crm() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_financeiro() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro.html")
+async def painel_financeiro() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro.html", static_dir)
 
 
 @app.get(
@@ -411,8 +409,8 @@ async def painel_financeiro() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_contas_a_pagar() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro.html")
+async def painel_contas_a_pagar() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro.html", static_dir)
 
 
 @app.get(
@@ -420,8 +418,8 @@ async def painel_contas_a_pagar() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_contas_a_receber() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro.html")
+async def painel_contas_a_receber() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro.html", static_dir)
 
 
 @app.get(
@@ -429,8 +427,8 @@ async def painel_contas_a_receber() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_formas_pagamento() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-formas.html")
+async def painel_formas_pagamento() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-formas.html", static_dir)
 
 
 @app.get(
@@ -438,8 +436,8 @@ async def painel_formas_pagamento() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_categorias_financeiras() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-categorias.html")
+async def painel_categorias_financeiras() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-categorias.html", static_dir)
 
 
 @app.get(
@@ -447,8 +445,8 @@ async def painel_categorias_financeiras() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_retribuicoes() -> FileResponse:
-    return FileResponse(web_dir / "admin-retribuicoes.html")
+async def painel_retribuicoes() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-retribuicoes.html", static_dir)
 
 
 @app.get(
@@ -456,8 +454,8 @@ async def painel_retribuicoes() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_plano_contas() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-contabil.html")
+async def painel_plano_contas() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-contabil.html", static_dir)
 
 
 @app.get(
@@ -465,8 +463,8 @@ async def painel_plano_contas() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.manage"))],
 )
-async def painel_configuracao_planos_propostas() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-proposta-planos.html")
+async def painel_configuracao_planos_propostas() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-proposta-planos.html", static_dir)
 
 
 @app.get(
@@ -474,8 +472,8 @@ async def painel_configuracao_planos_propostas() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_lucratividade() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-lucratividade.html")
+async def painel_lucratividade() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-lucratividade.html", static_dir)
 
 
 @app.get(
@@ -483,8 +481,8 @@ async def painel_lucratividade() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_comissoes() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-comissoes.html")
+async def painel_comissoes() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-comissoes.html", static_dir)
 
 
 @app.get(
@@ -492,8 +490,8 @@ async def painel_comissoes() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_conciliacao() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-conciliacao.html")
+async def painel_conciliacao() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-conciliacao.html", static_dir)
 
 
 @app.get(
@@ -501,8 +499,8 @@ async def painel_conciliacao() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],
 )
-async def painel_nfse() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-nfse.html")
+async def painel_nfse() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-nfse.html", static_dir)
 
 
 @app.get(
@@ -510,8 +508,8 @@ async def painel_nfse() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_regras_automaticas() -> FileResponse:
-    return FileResponse(web_dir / "admin-regras-automaticas.html")
+async def painel_regras_automaticas() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-regras-automaticas.html", static_dir)
 
 
 @app.get(
@@ -519,8 +517,8 @@ async def painel_regras_automaticas() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_modelo_propostas() -> FileResponse:
-    return FileResponse(web_dir / "admin-modelo-propostas.html")
+async def painel_modelo_propostas() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-modelo-propostas.html", static_dir)
 
 
 @app.get(
@@ -528,8 +526,8 @@ async def painel_modelo_propostas() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_modelo_email_leads() -> FileResponse:
-    return FileResponse(web_dir / "admin-modelo-email-leads.html")
+async def painel_modelo_email_leads() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-modelo-email-leads.html", static_dir)
 
 
 @app.get(
@@ -537,8 +535,8 @@ async def painel_modelo_email_leads() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_script_atendimento() -> FileResponse:
-    return FileResponse(web_dir / "admin-script-atendimento.html")
+async def painel_script_atendimento() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-script-atendimento.html", static_dir)
 
 
 @app.get(
@@ -549,8 +547,8 @@ async def painel_script_atendimento() -> FileResponse:
     # de dados fica dentro de cada ferramenta do assistente (leads.view).
     dependencies=[Depends(obter_usuario_atual)],
 )
-async def painel_assistente_ia() -> FileResponse:
-    return FileResponse(web_dir / "admin-assistente.html")
+async def painel_assistente_ia() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-assistente.html", static_dir)
 
 
 @app.get(
@@ -558,8 +556,8 @@ async def painel_assistente_ia() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("rpi.view"))],
 )
-async def painel_consulta_rpi() -> FileResponse:
-    return FileResponse(web_dir / "admin-consulta-rpi.html")
+async def painel_consulta_rpi() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-consulta-rpi.html", static_dir)
 
 
 @app.get(
@@ -567,8 +565,8 @@ async def painel_consulta_rpi() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_acesso_log_financeiro)],
 )
-async def painel_log_financeiro() -> FileResponse:
-    return FileResponse(web_dir / "admin-financeiro-log.html")
+async def painel_log_financeiro() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-log.html", static_dir)
 
 
 @app.get(
@@ -576,8 +574,8 @@ async def painel_log_financeiro() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def central_analise_marca(pesquisa_id: str) -> FileResponse:
-    return FileResponse(web_dir / "admin-analise.html")
+async def central_analise_marca(pesquisa_id: str) -> HTMLResponse:
+    return pagina_html(web_dir / "admin-analise.html", static_dir)
 
 
 @app.get(
@@ -585,8 +583,8 @@ async def central_analise_marca(pesquisa_id: str) -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("validation.view"))],
 )
-async def painel_fase2() -> FileResponse:
-    return FileResponse(web_dir / "admin-fase2.html")
+async def painel_fase2() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-fase2.html", static_dir)
 
 
 @app.get(
@@ -594,18 +592,18 @@ async def painel_fase2() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("validation.view"))],
 )
-async def painel_validacao() -> FileResponse:
-    return FileResponse(web_dir / "admin-fase2.html")
+async def painel_validacao() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-fase2.html", static_dir)
 
 
 @app.get("/admin/fase3", include_in_schema=False, dependencies=[Depends(exigir_permissao("risk.view"))])
-async def painel_fase3() -> FileResponse:
-    return FileResponse(web_dir / "admin-fase3.html")
+async def painel_fase3() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-fase3.html", static_dir)
 
 
 @app.get("/admin/risco", include_in_schema=False, dependencies=[Depends(exigir_permissao("risk.view"))])
-async def painel_risco() -> FileResponse:
-    return FileResponse(web_dir / "admin-fase3.html")
+async def painel_risco() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-fase3.html", static_dir)
 
 
 @app.get(
@@ -613,8 +611,8 @@ async def painel_risco() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("production.view"))],
 )
-async def painel_producao() -> FileResponse:
-    return FileResponse(web_dir / "admin-producao.html")
+async def painel_producao() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-producao.html", static_dir)
 
 
 @app.get(
@@ -622,8 +620,8 @@ async def painel_producao() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("learning.view"))],
 )
-async def painel_aprendizado() -> FileResponse:
-    return FileResponse(web_dir / "admin-aprendizado.html")
+async def painel_aprendizado() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-aprendizado.html", static_dir)
 
 
 @app.get(
@@ -631,8 +629,8 @@ async def painel_aprendizado() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("users.view"))],
 )
-async def painel_usuarios() -> FileResponse:
-    return FileResponse(web_dir / "admin-usuarios.html")
+async def painel_usuarios() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-usuarios.html", static_dir)
 
 
 @app.get(
@@ -640,13 +638,13 @@ async def painel_usuarios() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("dashboard.view"))],
 )
-async def painel_notificacoes() -> FileResponse:
-    return FileResponse(web_dir / "admin-notificacoes.html")
+async def painel_notificacoes() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-notificacoes.html", static_dir)
 
 
 @app.get("/admin/saas", include_in_schema=False, dependencies=[Depends(exigir_superadmin)])
-async def painel_saas() -> FileResponse:
-    return FileResponse(web_dir / "admin-saas.html")
+async def painel_saas() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-saas.html", static_dir)
 
 
 @app.get(
@@ -654,8 +652,8 @@ async def painel_saas() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("production.manage"))],
 )
-async def painel_confiabilidade() -> FileResponse:
-    return FileResponse(web_dir / "admin-confiabilidade.html")
+async def painel_confiabilidade() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-confiabilidade.html", static_dir)
 
 
 @app.get(
@@ -663,8 +661,8 @@ async def painel_confiabilidade() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("leads.view"))],
 )
-async def painel_configuracao_whatsapp() -> FileResponse:
-    return FileResponse(web_dir / "admin-whatsapp.html")
+async def painel_configuracao_whatsapp() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-whatsapp.html", static_dir)
 
 
 @app.get(
@@ -672,8 +670,8 @@ async def painel_configuracao_whatsapp() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("production.view"))],
 )
-async def painel_observabilidade() -> FileResponse:
-    return FileResponse(web_dir / "admin-observabilidade.html")
+async def painel_observabilidade() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-observabilidade.html", static_dir)
 
 
 @app.get(
@@ -681,32 +679,33 @@ async def painel_observabilidade() -> FileResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("production.view"))],
 )
-async def painel_monitoramento() -> FileResponse:
-    return FileResponse(web_dir / "admin-monitoramento.html")
+async def painel_monitoramento() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-monitoramento.html", static_dir)
 
 
 @app.get("/tv/monitoramento", include_in_schema=False)
-async def painel_tv_monitoramento() -> FileResponse:
+async def painel_tv_monitoramento() -> HTMLResponse:
     """Casca do painel de TV: não traz dado nenhum; a chave de leitura vai só na chamada de /v1/monitoramento/tv."""
-    return FileResponse(
+    return pagina_html(
         web_dir / "tv-monitoramento.html",
+        static_dir,
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
 
 
 @app.get("/privacidade", include_in_schema=False)
-async def pagina_privacidade() -> FileResponse:
-    return FileResponse(web_dir / "privacidade.html")
+async def pagina_privacidade() -> HTMLResponse:
+    return pagina_html(web_dir / "privacidade.html", static_dir)
 
 
 @app.get("/sobre", include_in_schema=False)
-async def pagina_sobre() -> FileResponse:
-    return FileResponse(web_dir / "sobre.html")
+async def pagina_sobre() -> HTMLResponse:
+    return pagina_html(web_dir / "sobre.html", static_dir)
 
 
 @app.get("/contato", include_in_schema=False)
-async def pagina_contato() -> FileResponse:
-    return FileResponse(web_dir / "contato.html")
+async def pagina_contato() -> HTMLResponse:
+    return pagina_html(web_dir / "contato.html", static_dir)
 
 
 @app.get("/health", tags=["infraestrutura"])

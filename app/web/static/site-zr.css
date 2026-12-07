@@ -25,3 +25,5 @@
 /* Faixa de chamada sobre fundo verde: mantém texto claro e legível */
 .site-zr .institutional-cta :is(h1, h2, h3) { color: #fff; }
 .site-zr .institutional-cta .eyebrow { color: #bce6cc; }
+/* Foco por teclado sempre visível nos botões de ação */
+.site-zr :is(.primary-button, .nav-cta):focus-visible { outline: 3px solid var(--zr-forest); outline-offset: 2px; }

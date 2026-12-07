@@ -15,8 +15,8 @@
 [data-admin-section="overview"] .overview-primary-metrics span,
 [data-admin-section="overview"] .funil-tile span { color: var(--zr-green-dark); letter-spacing: .08em; }
 [data-admin-section="overview"] .priority-card:hover { border-color: var(--zr-green); box-shadow: 0 8px 24px -12px rgb(0 61 26 / .25); }
-[data-admin-section="overview"] .priority-icon { color: var(--zr-green); background: var(--zr-mint); }
-[data-admin-section="overview"] .priority-risk .priority-icon { color: var(--zr-danger); background: #fbe7e5; }
+[data-admin-section="overview"] .priority-icon { color: var(--zr-green-dark); background: var(--zr-mint); }
+[data-admin-section="overview"] .priority-risk .priority-icon { color: #b42318; background: #fbe7e5; }
 [data-admin-section="overview"] .priority-validation .priority-icon { color: #8a5d0a; background: #fbf0d7; }
 [data-admin-section="overview"] .priority-ai .priority-icon { color: var(--zr-info); background: #e3eef8; }
 [data-admin-section="overview"] .funil-bar-track { background: var(--zr-smoke); }

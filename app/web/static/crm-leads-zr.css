@@ -32,3 +32,5 @@
 /* Diálogos */
 :is([data-admin-section="leads"], [data-admin-section="crm"]) dialog { border-radius: var(--radius); border-color: var(--zr-line); }
 :is([data-admin-section="leads"], [data-admin-section="crm"]) :is(.crm-card, .lead-card, .leads-table-shell, .admin-filters, .crm-metrics article, .lead-metrics article) { background: #fff; }
+/* Contraste mínimo WCAG AA (4,5:1) em texto pequeno de prioridades */
+:is([data-admin-section="leads"], [data-admin-section="crm"]) .crm-priority small { color: var(--zr-text2); }

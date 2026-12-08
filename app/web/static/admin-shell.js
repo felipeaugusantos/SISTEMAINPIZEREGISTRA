@@ -6,7 +6,7 @@ const adminSections = [
   { id: "consulta", label: "Consulta de marcas", href: "/admin/consulta", symbol: "CM", permission: "leads.view", parent: "comercial" },
   { id: "figurativa", label: "Busca figurativa", href: "/admin/figurativa", symbol: "BF", permission: "leads.view", parent: "comercial" },
   { id: "leads", label: "Leads, pesquisas e análises", href: "/admin/pesquisas", symbol: "AN", permission: "leads.view", parent: "comercial" },
-  { id: "crm", label: "CRM", href: "/admin/crm", symbol: "CR", permission: "leads.view", parent: "comercial" },
+  { id: "crm", label: "CRM", href: "/admin/crm", symbol: "CR", permission: "crm.view", parent: "comercial" },
   { id: "assistente", label: "Zezinho das Marcas", href: "/admin/assistente", symbol: "IA", permission: "*", parent: "comercial" },
   { id: "prospeccao", label: "Radar de Prospecção", href: "/admin/prospeccao", symbol: "RP", permission: "prospeccao.view", parent: "comercial" },
   { id: "finance", label: "Financeiro", href: "/admin/financeiro", symbol: "FI", permission: "finance.view" },
@@ -178,12 +178,12 @@ function createAdminShell() {
         </a>
       </div>
       <div class="zr-topbar-actions">
-        <button type="button" class="zr-search-trigger" id="btn-global-search" aria-haspopup="dialog">
+        <button type="button" class="zr-search-trigger" id="btn-global-search" aria-label="Buscar ferramenta" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
           ${iconeSvg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>')}
           <span class="zr-search-placeholder">Buscar ferramenta...</span>
           <kbd class="zr-kbd">Ctrl K</kbd>
         </button>
-        <div class="zr-notifications-wrapper">
+        <div class="zr-notifications-wrapper" hidden>
           <a class="zr-icon-btn" id="btn-notifications" href="/admin/notificacoes" aria-label="Notificações">
             ${iconeSvg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>', 18)}
             <span class="zr-badge-unread" id="notifications-count" hidden>0</span>
@@ -200,7 +200,6 @@ function createAdminShell() {
           <div class="zr-profile-menu" id="zr-profile-menu" hidden>
             <small id="admin-current-user">Carregando conta…</small>
             <a href="/" target="_blank" rel="noopener">Abrir consulta pública</a>
-            <a href="/docs" target="_blank" rel="noopener">API (documentação)</a>
             <button id="admin-logout" type="button">Sair</button>
           </div>
         </div>
@@ -277,9 +276,10 @@ function createAdminShell() {
     return [...header.querySelectorAll(".zr-dept-nav a[href]")].map(link => ({ label: link.dataset.label || link.textContent.trim(), href: link.getAttribute("href") }))
       .filter(item => { const chave = `${item.label}|${item.href}`; if (vistos.has(chave)) return false; vistos.add(chave); return true; });
   }
+  const normalizarBusca = texto => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   function renderResultados() {
-    const termo = searchInput.value.trim().toLowerCase();
-    const itens = ferramentasDisponiveis().filter(item => !termo || item.label.toLowerCase().includes(termo));
+    const termo = normalizarBusca(searchInput.value);
+    const itens = ferramentasDisponiveis().filter(item => !termo || normalizarBusca(item.label).includes(termo));
     resultadoAtivo = Math.min(resultadoAtivo, Math.max(itens.length - 1, 0));
     searchResults.innerHTML = itens.length
       ? itens.map((item, indice) => `<li role="option" aria-selected="${indice === resultadoAtivo}"><a href="${item.href}" class="${indice === resultadoAtivo ? "is-active" : ""}">${item.label}</a></li>`).join("")
@@ -312,6 +312,11 @@ function createAdminShell() {
       event.preventDefault();
       if (searchDialog.open) searchDialog.close(); else abrirBusca();
     } else if (event.key === "Escape") {
+      if (searchDialog.open) {
+        event.preventDefault();
+        searchDialog.close();
+        return;
+      }
       fecharSubmenus();
       header.classList.add("zr-dismissed");
       setProfile(false);
@@ -604,7 +609,11 @@ originalFetch("/v1/auth/me").then(async response => {
     }
     if (!filhosRestantes) { item.querySelector("[data-submenu-toggle]")?.remove(); item.querySelector(".zr-dept-menu")?.remove(); }
   });
-  carregarContadorNotificacoes();
+  const podeVerNotificacoes = user.superadmin || user.perfil === "administrador" || user.permissoes.includes("dashboard.view");
+  if (podeVerNotificacoes) {
+    document.querySelector(".zr-notifications-wrapper").hidden = false;
+    carregarContadorNotificacoes();
+  }
 });
 // Contador de não lidas do sino do cabeçalho (mesmo endpoint de rotinas usado no painel).
 async function carregarContadorNotificacoes() {

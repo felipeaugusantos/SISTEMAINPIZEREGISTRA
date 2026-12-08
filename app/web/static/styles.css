@@ -1323,10 +1323,12 @@ table.lead-docs .doc-arquivo-cell input[type="file"] { width: auto; min-width: 0
 }
 .learning-control-grid .production-control-card > .production-toggle {
   display: flex;
+  position: relative;
   align-items: center;
   gap: 10px;
   color: var(--ink);
 }
+.learning-control-grid .production-toggle input { inset-inline-start: 0; }
 .learning-control-grid .learning-rollout-control {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;

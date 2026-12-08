@@ -655,7 +655,7 @@ async function openLead(id, selectedResearchId = null) {
           if (aviso) aviso.textContent = mensagem;
         }
       });
-    }).catch(error => { const mensagem = error.status === 403 ? "Sem permissão ou este lead não está sob sua responsabilidade." : error.status === 401 ? "Sua sessão expirou. Atualize a página e entre novamente." : (error.message || "Não foi possível verificar o acesso."); portalCard.innerHTML = `<strong>Portal do cliente</strong><p>${mensagem}</p>`; });
+    }).catch(error => { const mensagem = error.status === 403 ? "Sem permissão ou este lead não está sob sua responsabilidade." : error.status === 401 ? "Sua sessão expirou. Atualize a página e entre novamente." : (error.message || "Não foi possível verificar o acesso."); portalCard.innerHTML = `<strong>Portal do cliente</strong><p>${escapeHtml(mensagem)}</p>`; });
     renderPortalMessages(lead);
     renderPortalArquivos(lead);
   }

@@ -76,7 +76,7 @@ def css_marca(branding: dict | None, *, painel: bool = False) -> str:
             # autenticação têm a cor do botão fixa em styles.css -- só
             # --forest não chegava a nenhum controle visível.
             partes.append(f":root{{--portal-primary:{cor};--portal-primary-deep:{cor};--portal-accent:{cor}}}")
-            partes.append(f".auth-card button,.auth-card .primary-button{{background:{cor}}}")
+            partes.append(f".auth-card button,.auth-card .primary-button{{background:{cor};color:#fff}}")
     if branding.get("logo_url"):
         partes.append(".portal-brand-panel img.brand-avatar{filter:none}")
         # Telas de login/recuperação de senha (Fase 19.2).

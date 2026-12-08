@@ -19,12 +19,12 @@
 .site-zr :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
 .site-zr input[type="checkbox"] { accent-color: var(--zr-green); }
 /* Botões de ação principal */
-.site-zr :is(.primary-button, .nav-cta):not(.institutional-cta *) { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
-.site-zr :is(.primary-button, .nav-cta):not(.institutional-cta *):hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+.site-zr :is(.primary-button, .nav-cta):not(:is(.institutional-cta, .report-next-step) *) { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+.site-zr :is(.primary-button, .nav-cta):not(:is(.institutional-cta, .report-next-step) *):hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
 .site-zr .hero-search-cta:focus-visible { outline-color: var(--zr-green); }
 /* Faixa de chamada sobre fundo verde: mantém texto claro e legível */
-.site-zr .institutional-cta :is(h1, h2, h3) { color: #fff; }
-.site-zr .institutional-cta .eyebrow { color: #bce6cc; }
+.site-zr :is(.institutional-cta, .report-next-step) :is(h1, h2, h3) { color: #fff; }
+.site-zr :is(.institutional-cta, .report-next-step) .eyebrow { color: #bce6cc; }
 /* Foco por teclado sempre visível nos botões de ação */
 .site-zr :is(.primary-button, .nav-cta):focus-visible { outline: 3px solid var(--zr-forest); outline-offset: 2px; }
 /* Botão-link sem sublinhado (retorno de checkout etc.) */

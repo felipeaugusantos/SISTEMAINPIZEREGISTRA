@@ -13,8 +13,10 @@
 .auth-body .auth-card :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
 .auth-body .auth-card input[type="checkbox"] { accent-color: var(--zr-green); }
 /* Botões */
-.auth-body .auth-card :is(button, .primary-button):not(.secondary-button) { background: var(--zr-neon); color: var(--zr-forest); border-radius: 9999px; font-weight: 700; }
-.auth-body .auth-card :is(button, .primary-button):not(.secondary-button):hover:not(:disabled) { background: var(--zr-hover); color: #fff; }
+:where(.auth-body) .auth-card button:where(:not(.secondary-button)),
+:where(.auth-body) .auth-card .primary-button:where(:not(.secondary-button)) { background: var(--zr-neon); color: var(--zr-forest); border-radius: 9999px; font-weight: 700; }
+:where(.auth-body) .auth-card button:where(:not(.secondary-button):hover:not(:disabled)),
+:where(.auth-body) .auth-card .primary-button:where(:not(.secondary-button):hover:not(:disabled)) { background: var(--zr-hover); color: #fff; }
 .auth-body .auth-card .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; border-radius: 9999px; text-decoration: none; }
 .auth-body .auth-card .secondary-button:hover:not(:disabled) { background: var(--zr-mint); color: var(--zr-green-dark); }
 /* Regras de senha e MFA */

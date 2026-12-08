@@ -6,11 +6,11 @@ const { chromium } = require('playwright');
 const web = path.resolve(__dirname, '../../app/web');
 const screens = { '/admin': 'admin.html', '/admin/atualizacoes': 'admin-atualizacoes.html', '/admin/relatorios': 'admin-relatorios.html', '/admin/pesquisas': 'admin-leads.html', '/admin/prospeccao': 'admin-prospeccao.html', '/admin/consulta': 'admin-consulta.html', '/admin/aprendizado': 'admin-aprendizado.html' };
 const themeScreens = { '/admin/crm': 'admin-crm.html', '/admin/financeiro': 'admin-financeiro.html' };
-async function fixture(page, user = { nome: 'Equipe de teste', perfil: 'administrador', permissoes: [] }, onNotifications = () => {}) {
+async function fixture(page, user = { nome: 'Equipe de teste', perfil: 'administrador', permissoes: [] }, onNotifications = () => {}, onSession = route => route.fulfill({ json: user })) {
   await page.route('**/*', async route => {
     const p = new URL(route.request().url()).pathname;
     if (p.startsWith('/static/')) return route.fulfill({ path: path.join(web, p) });
-    if (p === '/v1/auth/me') return route.fulfill({ json: user });
+    if (p === '/v1/auth/me') return onSession(route);
     if (p === '/v1/admin/notificacoes/rotinas') { onNotifications(); return route.fulfill({ json: { total: 3 } }); }
     if (p.startsWith('/v1/')) return route.fulfill({ json: { novidades: [] } });
     const file = screens[p] || themeScreens[p];
@@ -83,6 +83,7 @@ test('sino acompanha dashboard.view e não consulta rotinas para Financeiro', as
       await page.goto('http://sidebar.test/admin');
       await page.waitForFunction(() => document.querySelector('#user-display-role').textContent !== 'Carregando…');
       assert.equal(await page.locator('#btn-notifications').isVisible(), esperado);
+      if (perfil === 'financeiro') assert.equal(await page.locator('[data-section-id="production"]').getAttribute('href'), '/admin/producao/log-financeiro');
       if (esperado) await page.getByRole('link', { name: 'Notificações (3 pendentes)' }).waitFor();
       assert.equal(consultas, Number(esperado));
       await page.close();
@@ -153,5 +154,93 @@ test('modo do painel acompanha navegação, recarga e abas no desktop e celular'
       assert.equal(await page.evaluate(() => localStorage.getItem('zr-panel-theme')), 'light');
       await context.close();
     }
+  } finally { await browser.close(); }
+});
+
+test('menu Comercial e busca usam permissões do plano, inclusive para administrador', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const perfil of ['operador', 'administrador', 'financeiro']) {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await fixture(page, {
+        nome: 'Equipe', perfil, permissoes: ['crm.view', 'leads.view', 'finance.view'],
+        permissoes_efetivas: ['crm.view'],
+        destino: '/admin/pesquisas',
+        organizacao: { modulos: ['crm', 'leads', 'financeiro'] }, // O contrato do plano pode ter módulos extras.
+      });
+      await page.goto('http://sidebar.test/admin/crm');
+      await page.locator('#dept-nav').waitFor();
+      const comercial = page.locator('.zr-dept-item[data-dept="comercial"]');
+      assert.equal(await comercial.locator(':scope > a').getAttribute('href'), null);
+      assert.equal(await comercial.locator('a[href="/admin/consulta"], a[href="/admin/pesquisas"]').count(), 0);
+      assert.equal(await page.locator('#dept-nav a[href="/admin/producao/log-financeiro"]').count(), 0);
+      assert.equal(await page.locator('.zr-logo-link').getAttribute('href'), '/admin/crm');
+      await comercial.locator('[data-submenu-toggle="comercial"]').click();
+      assert.equal(await comercial.locator('a[href="/admin/crm"][aria-current="page"]').isVisible(), true);
+      await page.keyboard.press('Escape');
+      await page.locator('#btn-global-search').click();
+      await page.locator('#zr-search-input').fill('Consulta de marcas');
+      assert.equal(await page.locator('#zr-search-results a').count(), 0);
+      await page.locator('#zr-search-input').fill('CRM');
+      assert.equal(await page.locator('#zr-search-results a').getAttribute('href'), '/admin/crm');
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
+test('sessão compartilha consulta, mantém menu indisponível no 503 e restaura ao tentar novamente', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let consultas = 0;
+    let liberar;
+    const primeira = new Promise(resolve => { liberar = resolve; });
+    const user = { nome: 'Conta recuperada', perfil: 'operador', permissoes: ['crm.view'], permissoes_efetivas: ['crm.view'] };
+    await fixture(page, user, () => {}, async route => {
+      consultas++;
+      if (consultas === 1) {
+        await primeira;
+        return route.fulfill({ status: 503, body: 'indisponível' });
+      }
+      return route.fulfill({ json: user });
+    });
+    await page.goto('http://sidebar.test/admin/crm', { waitUntil: 'domcontentloaded' });
+    const resultado = page.evaluate(() => Promise.allSettled([ZRAdminSession.load(), ZRAdminSession.load()])
+      .then(values => values.map(value => value.reason?.status)));
+    assert.equal(await page.locator('#dept-nav').isVisible(), false);
+    assert.equal(await page.locator('#btn-global-search').isDisabled(), true);
+    await page.keyboard.press('Control+k');
+    assert.equal(await page.locator('#zr-search-dialog').evaluate(el => el.open), false);
+    liberar();
+    assert.deepEqual(await resultado, [503, 503]);
+    assert.equal(consultas, 1);
+    assert.equal(page.url(), 'http://sidebar.test/admin/crm');
+    await page.locator('#btn-user-profile').click();
+    await page.getByRole('button', { name: 'Tentar novamente' }).waitFor();
+    // Outro consumidor (Relatórios) pode iniciar a recuperação e atualizar todo o cabeçalho.
+    assert.equal(await page.evaluate(async () => (await ZRAdminSession.load()).nome), user.nome);
+    await page.locator('#dept-nav').waitFor();
+    assert.equal(await page.locator('#user-display-name').textContent(), 'Conta');
+    assert.match(await page.locator('#admin-current-user').textContent(), /^Conta recuperada/);
+    assert.equal(await page.getByRole('button', { name: 'Tentar novamente' }).isVisible(), false);
+    assert.equal(await page.evaluate(async () => (await ZRAdminSession.load()).nome), user.nome);
+    assert.equal(consultas, 2);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('somente sessão expirada redireciona para o login, inclusive depois de um 503', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    let consultas = 0;
+    await fixture(page, undefined, () => {}, route => route.fulfill({ status: ++consultas === 1 ? 503 : 401, json: {} }));
+    await page.goto('http://sidebar.test/admin/crm');
+    await page.locator('#btn-user-profile').click();
+    await page.getByRole('button', { name: 'Tentar novamente' }).click();
+    await page.waitForURL('http://sidebar.test/login');
+    assert.equal(consultas, 2);
   } finally { await browser.close(); }
 });

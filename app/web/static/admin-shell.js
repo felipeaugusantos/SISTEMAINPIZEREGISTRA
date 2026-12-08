@@ -69,6 +69,39 @@ function navSymbolMarkup(section) {
 
 function readCookie(name) { return decodeURIComponent(document.cookie.split("; ").find(x => x.startsWith(`${name}=`))?.split("=").slice(1).join("=") || ""); }
 const originalFetch = window.fetch.bind(window);
+
+// Uma consulta por página: o cabeçalho e os módulos podem compartilhar
+// o resultado. Se falhar, uma nova tentativa volta ao servidor.
+let consultaSessaoAdmin = null;
+window.ZRAdminSession = {
+  load() {
+    if (!consultaSessaoAdmin) {
+      consultaSessaoAdmin = (async () => {
+        const resposta = await originalFetch("/v1/auth/me");
+        if (!resposta.ok) {
+          const dados = await resposta.json().catch(() => null);
+          const erro = new Error("Não foi possível consultar a sessão.");
+          erro.status = resposta.status;
+          erro.detail = dados?.detail;
+          throw erro;
+        }
+        const usuario = await resposta.json();
+        if (typeof usuario?.nome !== "string" || typeof usuario?.perfil !== "string") {
+          throw new Error("Resposta da sessão inválida.");
+        }
+        return usuario;
+      })().then(usuario => {
+        aplicarSessaoAdmin(usuario);
+        return usuario;
+      }).catch(erro => {
+        consultaSessaoAdmin = null;
+        mostrarFalhaSessaoAdmin(erro);
+        throw erro;
+      });
+    }
+    return consultaSessaoAdmin;
+  },
+};
 window.fetch = async (input, init = {}) => {
   const method = (init.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) init.headers = { ...(init.headers || {}), "X-CSRF-Token": readCookie("zr_csrf") };
@@ -186,8 +219,8 @@ function createAdminShell() {
   header.innerHTML = `
     <div class="zr-topbar">
       <div class="zr-brand">
-        <button type="button" class="zr-mobile-toggle" id="btn-mobile-menu" aria-label="Abrir menu" aria-controls="dept-nav" aria-expanded="false">${iconeSvg('<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>', 20)}</button>
-        <a href="/admin" class="zr-logo-link" aria-label="Zé Registra - Centro de Operações">
+        <button type="button" class="zr-mobile-toggle" id="btn-mobile-menu" aria-label="Abrir menu" aria-controls="dept-nav" aria-expanded="false" disabled>${iconeSvg('<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>', 20)}</button>
+        <a class="zr-logo-link" aria-label="Zé Registra - Centro de Operações">
           <img src="${ADMIN_LOGO_URL}" alt="Zé Registra" class="zr-logo" height="36" />
           <span class="zr-brand-name brand-wordmark" hidden></span>
           <span class="zr-divider" aria-hidden="true"></span>
@@ -195,7 +228,7 @@ function createAdminShell() {
         </a>
       </div>
       <div class="zr-topbar-actions">
-        <button type="button" class="zr-search-trigger" id="btn-global-search" aria-label="Buscar ferramenta" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+        <button type="button" class="zr-search-trigger" id="btn-global-search" aria-label="Buscar ferramenta" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" disabled>
           ${iconeSvg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>')}
           <span class="zr-search-placeholder">Buscar ferramenta...</span>
           <kbd class="zr-kbd">Ctrl K</kbd>
@@ -216,14 +249,15 @@ function createAdminShell() {
             </span>
           </button>
           <div class="zr-profile-menu" id="zr-profile-menu" hidden>
-            <small id="admin-current-user">Carregando conta…</small>
+            <small id="admin-current-user" role="status">Carregando conta…</small>
+            <button id="admin-retry-session" type="button" hidden>Tentar novamente</button>
             <a href="/" target="_blank" rel="noopener">Abrir consulta pública</a>
             <button id="admin-logout" type="button">Sair</button>
           </div>
         </div>
       </div>
     </div>
-    <nav class="zr-dept-nav" id="dept-nav" aria-label="Departamentos">
+    <nav class="zr-dept-nav" id="dept-nav" aria-label="Departamentos" hidden>
       <ul class="zr-dept-list" id="dept-nav-list">${deptItems}</ul>
     </nav>
   `;
@@ -330,14 +364,16 @@ function createAdminShell() {
       ? itens.map((item, indice) => `<li role="option" aria-selected="${indice === resultadoAtivo}"><a href="${item.href}" class="${indice === resultadoAtivo ? "is-active" : ""}">${item.label}</a></li>`).join("")
       : '<li class="zr-search-empty">Nenhuma ferramenta encontrada.</li>';
   }
+  const searchTrigger = header.querySelector("#btn-global-search");
   function abrirBusca() {
+    if (searchTrigger.disabled) return;
     if (!searchDialog.open) searchDialog.showModal();
     searchInput.value = "";
     resultadoAtivo = 0;
     renderResultados();
     searchInput.focus();
   }
-  header.querySelector("#btn-global-search").addEventListener("click", abrirBusca);
+  searchTrigger.addEventListener("click", abrirBusca);
   searchInput.addEventListener("input", () => { resultadoAtivo = 0; renderResultados(); });
   searchInput.addEventListener("keydown", (event) => {
     const links = [...searchResults.querySelectorAll("a")];
@@ -614,34 +650,33 @@ function createCalculadoraWidget() {
 }
 createCalculadoraWidget();
 
-originalFetch("/v1/auth/me").then(async response => {
-  if (!response.ok) { location.href = "/login"; return; }
-  const user = await response.json();
+function aplicarSessaoAdmin(user) {
   document.querySelector("#admin-current-user").textContent = `${user.nome} · ${user.organizacao?.nome || user.perfil}`;
   aplicarMarcaDoEscritorio(user.organizacao?.marca, user.organizacao?.slug);
-  document.querySelectorAll(".zr-logo-link").forEach(link => {
-    link.href = user.destino || "/admin";
-  });
   // Perfil do operador no cabeçalho.
   const partesNome = String(user.nome || "").trim().split(/\s+/).filter(Boolean);
   const iniciais = ((partesNome[0]?.[0] || "") + (partesNome.length > 1 ? partesNome[partesNome.length - 1][0] : "")).toUpperCase() || "Z";
   document.querySelector("#user-avatar-initials").textContent = iniciais;
   document.querySelector("#user-display-name").textContent = partesNome[0] || "Operador";
   document.querySelector("#user-display-role").textContent = user.perfil || "";
-  // Permissões: mesma regra de antes, agora sobre as abas e os subitens da barra superior.
-  document.querySelectorAll(".zr-dept-nav a").forEach((link) => {
+  // A sessão atual traz as chaves já filtradas pelo plano. O fallback mantém
+  // compatibilidade com versões anteriores da API durante a publicação.
+  const permissoesEfetivas = Array.isArray(user.permissoes_efetivas)
+    ? new Set(user.permissoes_efetivas) : null;
+  const temPermissao = permissao => permissoesEfetivas
+    ? permissoesEfetivas.has(permissao)
+    : user.superadmin || user.perfil === "administrador" || (user.permissoes || []).includes(permissao);
+  document.querySelectorAll(".zr-dept-nav a").forEach(link => {
     const section = adminSections.find(item => item.id === link.dataset.sectionId);
     if (section?.id === "production" && user.perfil === "financeiro") {
       link.href = "/admin/producao/log-financeiro";
       link.dataset.permission = "finance.view";
-      return;
     }
-    if (section?.profiles && !section.profiles.includes(user.perfil)) link.remove();
-    else if (section?.superadmin && !user.superadmin) link.remove();
-    else if (link.dataset.permission === "*") { /* disponível para qualquer usuário autenticado, ex.: Assistente (IA) */ }
-    else if (!section?.superadmin && user.perfil !== "administrador" && !user.superadmin) {
-      const permissions = section?.permissions || [link.dataset.permission];
-      if (!permissions.some(permission => user.permissoes.includes(permission))) link.remove();
+    const permissions = section?.permissions || [link.dataset.permission];
+    if ((section?.profiles && !section.profiles.includes(user.perfil))
+      || (section?.superadmin ? !user.superadmin : !permissions.includes("*") && !permissions.some(temPermissao))) {
+      if (section?.parent) link.closest("li")?.remove();
+      else link.remove();
     }
   });
   document.querySelectorAll(".zr-dept-item").forEach(item => {
@@ -658,12 +693,47 @@ originalFetch("/v1/auth/me").then(async response => {
     }
     if (!filhosRestantes) { item.querySelector("[data-submenu-toggle]")?.remove(); item.querySelector(".zr-dept-menu")?.remove(); }
   });
-  const podeVerNotificacoes = user.superadmin || user.perfil === "administrador" || user.permissoes.includes("dashboard.view");
-  if (podeVerNotificacoes) {
+  const linksDoMenu = [...document.querySelectorAll(".zr-dept-nav a[href]")];
+  const destinoPadrao = user.destino || "/admin";
+  const destinoNoMenu = adminSections.some(secao => secao.href === destinoPadrao);
+  const linkAtual = linksDoMenu.find(link => link.getAttribute("aria-current") === "page");
+  const destino = destinoNoMenu && !linksDoMenu.some(link => link.getAttribute("href") === destinoPadrao)
+    ? (linkAtual || linksDoMenu[0])?.getAttribute("href")
+    : destinoPadrao;
+  if (destino) document.querySelector(".zr-logo-link").href = destino;
+  if (temPermissao("dashboard.view")) {
     document.querySelector(".zr-notifications-wrapper").hidden = false;
     carregarContadorNotificacoes();
   }
-});
+  document.querySelector("#dept-nav").hidden = false;
+  document.querySelector("#btn-mobile-menu").disabled = false;
+  document.querySelector("#btn-global-search").disabled = false;
+  document.querySelector("#admin-retry-session").hidden = true;
+}
+
+function mostrarFalhaSessaoAdmin(erro) {
+  if (erro.status === 401) { location.href = "/login"; return; }
+  if (erro.status === 403 && erro.detail === "Configuracao de MFA obrigatoria") {
+    location.href = "/configurar-mfa";
+    return;
+  }
+  if (erro.status === 403 && erro.detail === "Troca de senha obrigatoria") {
+    location.href = "/alterar-senha";
+    return;
+  }
+  const status = "Não foi possível carregar a conta.";
+  document.querySelector("#admin-current-user").textContent = status;
+  document.querySelector("#user-display-role").textContent = "Conta indisponível";
+  // Relatórios oferece sua própria ação de nova tentativa na página.
+  document.querySelector("#admin-retry-session").hidden = document.body.dataset.adminSection === "reports";
+}
+
+function consultarSessaoAdmin() {
+  // A interface já apresenta a falha. Outros consumidores ainda recebem o erro.
+  window.ZRAdminSession.load().catch(() => {});
+}
+document.querySelector("#admin-retry-session").addEventListener("click", consultarSessaoAdmin);
+consultarSessaoAdmin();
 // Contador de não lidas do sino do cabeçalho (mesmo endpoint de rotinas usado no painel).
 async function carregarContadorNotificacoes() {
   const resposta = await originalFetch("/v1/admin/notificacoes/rotinas").catch(() => null);

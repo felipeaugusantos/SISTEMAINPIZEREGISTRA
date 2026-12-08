@@ -17,7 +17,5 @@
 [data-admin-section="config-clicksign"] :is(input, select, textarea) { border-color: var(--zr-line); }
 [data-admin-section="config-clicksign"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
 /* Botões */
-[data-admin-section="config-clicksign"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
-[data-admin-section="config-clicksign"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
 [data-admin-section="config-clicksign"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 [data-admin-section="config-clicksign"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

@@ -73,7 +73,7 @@ CONSTRAINTS_SQL_MANUAL = {
 
 
 def incluir_objeto(objeto, nome, tipo, refletido, comparar_com) -> bool:
-    """Preserva Ã­ndices PostgreSQL por expressÃ£o criados em SQL nas migraÃ§Ãµes."""
+    """Preserva índices PostgreSQL por expressão criados em SQL nas migrações."""
     if tipo == "index" and refletido and comparar_com is None and nome in INDEXES_SQL_MANUAL:
         return False
     if tipo == "unique_constraint" and refletido and nome == "uq_titulares_nome_pais":

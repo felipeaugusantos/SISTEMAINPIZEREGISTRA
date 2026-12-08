@@ -895,7 +895,7 @@
   outline-offset: 2px;
 }
 
-/* Na visÃ£o Por pesquisa, mantenha as aÃ§Ãµes do registro em uma Ãºnica linha. */
+/* Na visão Por pesquisa, mantenha as ações do registro em uma única linha. */
 .research-view-row td:last-child {
   white-space: nowrap;
 }

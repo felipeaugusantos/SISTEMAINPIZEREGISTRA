@@ -149,7 +149,7 @@ async def contratar_servico(dados: ContratacaoInput, session: SessionDep, usuari
         )
     ).scalar_one_or_none()
     if servico is None:
-        raise HTTPException(status_code=404, detail="ServiÃ§o nÃ£o encontrado")
+        raise HTTPException(status_code=404, detail="Serviço não encontrado")
     total = Decimal(servico.valor)
     if dados.proposta_id:
         proposta = (

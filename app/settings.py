@@ -106,7 +106,8 @@ class Settings(BaseSettings):
     clamav_timeout_seconds: float = 15.0
     default_organization_slug: str = "ze-registra"
     default_organization_id: int = 1
-    cors_allowed_origins: str = "*"
+    # Padrão restritivo: curinga só por opt-in explícito (e nunca em produção).
+    cors_allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
     redis_url: str = "redis://localhost:6379/0"
     redis_required: bool = False
     queue_retry_base_seconds: int = 5

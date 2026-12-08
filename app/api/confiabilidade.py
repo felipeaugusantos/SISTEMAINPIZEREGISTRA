@@ -793,7 +793,7 @@ async def anonimizar(solicitacao_id: int, request: Request, session: SessionDep,
         raise HTTPException(404, "Solicitação aberta não encontrada")
     lead = await session.get(Lead, item.lead_id)
     if not lead or lead.organizacao_id != usuario.organizacao_id:
-        raise HTTPException(404, "Lead nÃ£o encontrado")
+        raise HTTPException(404, "Lead não encontrado")
     marcador = hashlib.sha256(f"{lead.id}:{lead.email}".encode()).hexdigest()[:12]
     pesquisas_desvinculadas = (
         await session.execute(

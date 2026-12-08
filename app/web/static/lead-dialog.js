@@ -1804,7 +1804,7 @@ async function renderPropostas(lead) {
     box.querySelectorAll(".proposal-link").forEach(button => button.addEventListener("click", async () => {
       const response = await fetch(`/v1/admin/propostas/${button.dataset.id}/link`, { method: "POST" });
       if (response.ok) { const data = await response.json(); await navigator.clipboard?.writeText(data.link); alert(`Link gerado e copiado:\n${data.link}`); }
-      else alert("NÃ£o foi possÃ­vel gerar o link.");
+      else alert("Não foi possível gerar o link.");
     }));
     box.querySelectorAll(".proposal-version").forEach(button => button.addEventListener("click", async () => {
       const response = await fetch(`/v1/admin/propostas/${button.dataset.id}/nova-versao`, { method: "POST" });

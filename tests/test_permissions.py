@@ -1,9 +1,15 @@
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.usuarios import UsuarioInput, UsuarioUpdate
 from app.auth import hash_senha, obter_usuario_atual, verificar_senha
+from app.database import get_session
 from app.main import app
-from tests.conftest import auth_override, usuario_teste
+from app.permissions import CHAVES_PERMISSAO
+from tests.conftest import FakeResult, FakeSession, auth_override, usuario_teste
 
 
 def test_senhas_usam_hash_e_validacao() -> None:
@@ -106,3 +112,45 @@ async def test_fora_do_loop_executa_em_outra_thread_e_nao_bloqueia_o_loop() -> N
 
     assert thread_da_funcao != principal
     assert batimentos >= 5  # o loop continuou respondendo enquanto a função lenta rodava
+
+
+@pytest.mark.parametrize(("perfil", "superadmin"), (("operador", False), ("administrador", False), ("tech", True)))
+def test_sessao_do_painel_reflete_permissoes_efetivas_mesmo_com_override_no_plano(
+    perfil: str, superadmin: bool
+) -> None:
+    permissoes = {"crm.view", "leads.view"}
+    base = usuario_teste("operador", permissoes)
+    organizacao = SimpleNamespace(
+        id=1,
+        nome="Escritório",
+        slug="escritorio",
+        branding=None,
+        modulos_liberados=["crm"],
+        plano=SimpleNamespace(nome="Completo", modulos=["crm", "leads"]),
+    )
+    usuario = replace(base, perfil=perfil, superadmin=superadmin, modulos_plano=frozenset({"crm"}))
+    registro = SimpleNamespace(
+        id=usuario.id, nome=usuario.nome, usuario=usuario.usuario, email=usuario.email, departamento=None,
+        perfil=perfil, permissoes=[SimpleNamespace(chave=chave) for chave in permissoes], alterar_senha=False,
+        mfa_ativo=False, superadmin=superadmin, organizacao=organizacao,
+    )
+    session = FakeSession([FakeResult(scalar=registro)])
+    app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
+    app.dependency_overrides[get_session] = lambda: session
+    try:
+        client = TestClient(app)
+        resposta = client.get("/v1/auth/me")
+        assert resposta.status_code == 200
+        dados = resposta.json()
+        assert dados["permissoes"] == sorted(permissoes)
+        assert dados["organizacao"]["modulos"] == ["crm", "leads"]
+        efetivas = set(dados["permissoes_efetivas"])
+        assert efetivas <= CHAVES_PERMISSAO
+        assert "crm.view" in efetivas
+        assert client.get("/admin/crm").status_code == 200
+        if perfil == "operador":
+            assert dados["destino"] == "/admin/crm"
+        assert ("leads.view" in efetivas) == superadmin
+        assert client.get("/admin/consulta").status_code == (200 if superadmin else 403)
+    finally:
+        app.dependency_overrides.clear()

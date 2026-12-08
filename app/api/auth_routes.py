@@ -39,7 +39,7 @@ from app.models import (
     UsuarioOperacoes,
 )
 from app.password_recovery import invalidar_links_recuperacao
-from app.permissions import destino_inicial, permissoes_do_perfil
+from app.permissions import CHAVES_PERMISSAO, destino_inicial, permissoes_do_perfil
 from app.proxy import cliente_ip
 from app.ratelimit import RateLimiter
 from app.security_ext import (
@@ -308,7 +308,13 @@ async def me(usuario: UsuarioAtualDep, session: AsyncSession = Depends(get_sessi
             .where(UsuarioOperacoes.id == usuario.id)
         )
     ).scalar_one()
-    return _resposta_usuario(registro)
+    resposta = _resposta_usuario(registro)
+    # As chaves efetivas do painel seguem a mesma regra da API, inclusive
+    # quando a organização tem módulos diferentes dos padrões do plano.
+    permissoes_efetivas = {chave for chave in CHAVES_PERMISSAO if usuario.pode_no_plano(chave)}
+    resposta["permissoes_efetivas"] = sorted(permissoes_efetivas)
+    resposta["destino"] = destino_inicial(usuario.perfil, permissoes_efetivas)
+    return resposta
 
 
 @router.get("/me/marca.css")

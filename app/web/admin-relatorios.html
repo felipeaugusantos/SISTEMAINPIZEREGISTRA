@@ -6,9 +6,9 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Relatórios — Zé Registra</title>
   <link rel="stylesheet" href="/static/styles.css?v=73">
-  <link rel="stylesheet" href="/static/admin-relatorios.css?v=1">
+  <link rel="stylesheet" href="/static/admin-relatorios.css?v=2">
   <script src="/static/admin-shell.js?v=61" defer></script>
-  <script src="/static/admin-relatorios.js?v=1" defer></script>
+  <script src="/static/admin-relatorios.js?v=2" defer></script>
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
   <link rel="stylesheet" href="/static/relatorios-zr.css?v=1" />
 </head>
@@ -29,9 +29,13 @@
     </div>
 
     <section class="reports-section" aria-labelledby="reports-priority-title">
-      <header><div><p class="eyebrow">PRIMEIRA ENTREGA</p><h2 id="reports-priority-title">Relatórios prioritários</h2></div></header>
-      <div class="reports-grid">
-        <article class="report-card" data-report-permissions="leads.view,crm.view">
+      <header><div><p class="eyebrow">PRIMEIRA ENTREGA</p><h2 id="reports-priority-title" tabindex="-1">Relatórios prioritários</h2></div></header>
+      <div id="reports-access-state" class="reports-access-state">
+        <p id="reports-access-message" role="status">Carregando relatórios…</p>
+        <button id="reports-retry" class="secondary-button" type="button" hidden>Tentar novamente</button>
+      </div>
+      <div id="reports-grid" class="reports-grid" aria-busy="true">
+        <article class="report-card" hidden data-report-permissions="leads.view,crm.view">
           <span class="report-card-icon" aria-hidden="true">CR</span>
           <div><p class="eyebrow">COMERCIAL</p><h3>CRM e produtividade</h3>
             <p>Indicadores do atendimento e funil, oportunidades, pendências e produtividade. O painel de funil mostra a posição atual; a série temporal deve ser consultada separadamente.</p>
@@ -43,7 +47,7 @@
           </nav>
         </article>
 
-        <article class="report-card" data-report-permissions="finance.view">
+        <article class="report-card" hidden data-report-permissions="finance.view">
           <span class="report-card-icon" aria-hidden="true">FI</span>
           <div><p class="eyebrow">FINANCEIRO</p><h3>DRE, caixa e lucratividade</h3>
             <p>Consulte o resultado gerencial por competência, caixa realizado/vencimentos e lucratividade por cliente.</p>
@@ -55,7 +59,7 @@
           </nav>
         </article>
 
-        <article class="report-card" data-report-permissions="legal.view">
+        <article class="report-card" hidden data-report-permissions="legal.view">
           <span class="report-card-icon" aria-hidden="true">OJ</span>
           <div><p class="eyebrow">OPERAÇÃO JURÍDICA</p><h3>Prazos e desempenho</h3>
             <p>Acompanhe cumprimento de prazos, tempo de confirmação, carga por responsável e escalonamentos.</p>
@@ -66,7 +70,7 @@
           </nav>
         </article>
 
-        <article class="report-card" data-report-permissions="portfolio.view">
+        <article class="report-card" hidden data-report-permissions="portfolio.view">
           <span class="report-card-icon" aria-hidden="true">PI</span>
           <div><p class="eyebrow">CARTEIRA DE MARCAS</p><h3>Processos monitorados</h3>
             <p>Consulte a carteira, filtre por status e situação no INPI, exporte CSV conforme sua permissão ou gere relatório individual.</p>

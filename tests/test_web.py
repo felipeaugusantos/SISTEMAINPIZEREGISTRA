@@ -137,13 +137,15 @@ def test_central_relatorios_exige_permissao_de_modulo_e_lista_mvp() -> None:
 
     script = client.get("/static/admin-relatorios.js")
     assert script.status_code == 200
-    assert 'fetch("/v1/auth/me")' in script.text
+    assert "window.ZRAdminSession.load()" in script.text
+    assert "user.permissoes_efetivas" in script.text
     assert 'permissions.has(link.dataset.linkPermission)' in script.text
+    assert 'id="reports-retry"' in response.text
     estilos = client.get("/static/admin-relatorios.css")
     assert estilos.status_code == 200
     shell = client.get("/static/admin-shell.js")
     assert 'id: "reports"' in shell.text
-    assert "permissions.some(permission => user.permissoes.includes(permission))" in shell.text
+    assert "permissions.some(temPermissao)" in shell.text
     _limpar_auth()
 
 

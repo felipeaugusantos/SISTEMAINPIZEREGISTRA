@@ -32,17 +32,16 @@ function rotasBase(page, handlers = {}, { shell = false } = {}) {
   }).then(() => errors);
 }
 
-test('R11: falha de rede ao dispensar aviso reativa o botão e mostra mensagem', () => browserTest(async browser => {
+test('R11: falha de rede ao confirmar aviso crítico reativa o botão e mostra mensagem', () => browserTest(async browser => {
   const page = await browser.newPage();
   const errors = await rotasBase(page, [
     ['/v1/admin/atualizacoes', route => route.fulfill({ json: { novidades: [
-      { id: 'n1', versao: 'v1.0.1', titulo: 'Aviso', impacto_usuario: 'Impacto', classificacao: 'comum', leitura_obrigatoria: false, pode_adiar: true, estado: {} },
+      { id: 'n1', versao: 'v1.0.1', titulo: 'Aviso', impacto_usuario: 'Impacto', classificacao: 'critica', leitura_obrigatoria: true, pode_adiar: false, estado: {} },
     ], lidos: [], adiados: [] } })],
-    [/\/adiar$/, route => route.abort()],
+    [/\/confirmar-leitura$/, route => route.abort()],
   ], { shell: true });
   await page.goto('http://operations.test/admin/pesquisas');
-  await page.locator('[data-toggle-avisos]').click();
-  const botao = page.locator('[data-adiar-atualizacao]');
+  const botao = page.locator('[data-confirmar-atualizacao]');
   await botao.click();
   await page.waitForFunction(() => /tente novamente/i.test(document.querySelector('.admin-avisos-erro')?.textContent || ''));
   assert.equal(await botao.isDisabled(), false);

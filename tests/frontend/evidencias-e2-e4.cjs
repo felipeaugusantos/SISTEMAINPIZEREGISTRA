@@ -32,18 +32,17 @@ function rotas(page, handlers = [], { shell = false } = {}) {
 (async () => {
   const browser = await chromium.launch();
 
-  // E2/R11: falha ao adiar aviso reativa o botão e mostra mensagem de erro.
+  // E2/R11: falha ao confirmar aviso crítico reativa o botão e mostra mensagem de erro.
   {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await rotas(page, [
       ['/v1/admin/atualizacoes', route => route.fulfill({ json: { novidades: [
-        { id: 'n1', versao: 'v1.0.1', titulo: 'Aviso', impacto_usuario: 'Impacto', classificacao: 'comum', leitura_obrigatoria: false, pode_adiar: true, estado: {} },
+        { id: 'n1', versao: 'v1.0.1', titulo: 'Aviso', impacto_usuario: 'Impacto', classificacao: 'critica', leitura_obrigatoria: true, pode_adiar: false, estado: {} },
       ], lidos: [], adiados: [] } })],
-      [/\/adiar$/, route => route.abort()],
+      [/\/confirmar-leitura$/, route => route.abort()],
     ], { shell: true });
     await page.goto('http://operations.test/admin/pesquisas');
-    await page.locator('[data-toggle-avisos]').click();
-    await page.locator('[data-adiar-atualizacao]').click();
+    await page.locator('[data-confirmar-atualizacao]').click();
     await page.waitForFunction(() => /tente novamente/i.test(document.querySelector('.admin-avisos-erro')?.textContent || ''));
     await page.screenshot({ path: `${OUT}/ev-e2-r11-banner-erro.png` });
     await page.close();

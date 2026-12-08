@@ -10,10 +10,12 @@ from datetime import UTC, datetime, time, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.juridico import FUSO_BRASIL, STATUS_ATIVOS
+from app.auditing import criar_evento_auditoria
 from app.auth import UsuarioAutenticado, exigir_permissao
 from app.database import get_session
 from app.datas import hoje_brasil
@@ -66,6 +68,7 @@ _CODIGOS_ALERTA_COMERCIAL = frozenset(
     }
 )
 _SEVERIDADES_ACIONAVEIS = frozenset({"aviso", "alerta", "critico", "critica"})
+_PREFIXO_AVISO_CRITICO_PENDENTE = "AVISO_CRITICO_PENDENTE_"
 
 
 async def _bloco_financeiro(session: AsyncSession, organizacao_id: int) -> dict:
@@ -390,41 +393,26 @@ async def listar_notificacoes(
                 }
             )
 
-    pode_producao = usuario.pode("production.manage")
-    pode_comercial_alertas = usuario.pode("leads.view")
-    if pode_producao or pode_comercial_alertas:
-        filtros_sistema = [AlertaSistema.organizacao_id == organizacao_id]
-        if pode_producao and not pode_comercial_alertas:
-            filtros_sistema.append(AlertaSistema.codigo.not_in(_CODIGOS_ALERTA_COMERCIAL))
-        elif pode_comercial_alertas and not pode_producao:
-            filtros_sistema.append(AlertaSistema.codigo.in_(_CODIGOS_ALERTA_COMERCIAL))
+    escopo_alertas = _escopo_alertas_sistema(usuario)
+    if escopo_alertas is not None:
+        filtros_sistema = [escopo_alertas]
         if not todas:
-            filtros_sistema.append(AlertaSistema.resolvido_em.is_(None))
+            filtros_sistema.extend(
+                [AlertaSistema.resolvido_em.is_(None), ~_alerta_lido_no_banco(usuario.id)]
+            )
         alertas = (
             (
                 await session.execute(
                     select(AlertaSistema)
                     .where(*filtros_sistema)
-                    .order_by(AlertaSistema.criado_em.desc())
+                    .order_by(AlertaSistema.criado_em.desc(), AlertaSistema.id.desc())
                     .limit(limite)
                 )
             )
             .scalars()
             .all()
         )
-        for item in alertas:
-            itens.append(
-                {
-                    "id": item.id,
-                    "fonte": "sistema",
-                    "severidade": item.severidade,
-                    "titulo": item.codigo.replace("_", " ").capitalize(),
-                    "mensagem": item.mensagem,
-                    "criado_em": item.criado_em,
-                    "lida": item.resolvido_em is not None,
-                    "url": _DESTINO_ALERTA.get(item.codigo, "/admin/producao"),
-                }
-            )
+        itens.extend(_serializar_alerta_sistema(item, usuario) for item in alertas)
 
     # Achado do usuário (21/09/2026): mensagem do cliente pelo portal não
     # gerava nenhum aviso pra equipe além do selo "!" na lista de Leads
@@ -433,7 +421,7 @@ async def listar_notificacoes(
     # marcar_mensagens_portal_lidas, app/api/portal_cliente.py) em vez de
     # duplicar estado numa tabela nova. Uma notificação por lead, não por
     # mensagem, batendo com o pedido ("notificação no lead").
-    if pode_comercial_alertas:
+    if usuario.pode("leads.view"):
         filtros_mensagens = [
             Lead.organizacao_id == organizacao_id,
             MensagemClientePortal.autor_tipo == "cliente",
@@ -480,17 +468,16 @@ async def listar_notificacoes(
     return {"total": pendentes, "total_itens": len(itens), "itens": itens}
 
 
-# Alertas de plataforma (organizacao_id NULL, app/alertas_plataforma.py)
-# aparecem no sino de todo usuário com production.manage, mas "marcar como
-# lida" só procurava alertas da própria organização e devolvia 404 -- o
-# usuário não conseguia tirar o alerta do sino (achado do usuário,
-# 29/09/2026). Resolver o alerta de vez também não serve: ele é compartilhado
-# entre todas as organizações e a rotina que o criou (ex.:
-# lembrar_atualizacoes_pendentes) o reabriria no ciclo seguinte, com novo
-# e-mail. A leitura desses alertas passa a ser por usuário, guardada em
-# detalhes["lido_por"]; a rotina continua resolvendo quando a situação normaliza.
+# Alertas da organização e da plataforma são compartilhados. Leitura e
+# resolução são estados diferentes: a primeira só afeta o usuário atual.
 def _lido_pelo_usuario(alerta: AlertaSistema, usuario_id: int) -> bool:
     return usuario_id in ((alerta.detalhes or {}).get("lido_por") or [])
+
+
+def _alerta_lido_no_banco(usuario_id: int):
+    # A coluna é JSON. A contenção JSONB usa a mesma identidade numérica
+    # gravada em detalhes["lido_por"] e não confunde, por exemplo, 1 com 10.
+    return func.coalesce(cast(AlertaSistema.detalhes, JSONB).contains({"lido_por": [usuario_id]}), False)
 
 
 def _marcar_lido_pelo_usuario(alerta: AlertaSistema, usuario_id: int, lido: bool) -> None:
@@ -503,93 +490,137 @@ def _marcar_lido_pelo_usuario(alerta: AlertaSistema, usuario_id: int, lido: bool
     alerta.detalhes = detalhes
 
 
-def _filtros_alerta_do_item(usuario: UsuarioAutenticado, item_id: int, organizacao_id: int) -> list:
-    """Alertas que o usuário pode marcar: os da própria organização e, para
-    quem vê alertas de plataforma no sino (production.manage), os sem
-    organização."""
-    if usuario.pode("production.manage"):
-        return [
-            AlertaSistema.id == item_id,
-            or_(AlertaSistema.organizacao_id == organizacao_id, AlertaSistema.organizacao_id.is_(None)),
-        ]
-    return [
-        AlertaSistema.id == item_id,
-        AlertaSistema.organizacao_id == organizacao_id,
-        AlertaSistema.codigo.in_(_CODIGOS_ALERTA_COMERCIAL),
-    ]
+def _escopo_alertas_sistema(usuario: UsuarioAutenticado):
+    """Mantém a visibilidade do sino para leitura, central e ações."""
+    da_organizacao = AlertaSistema.organizacao_id == usuario.organizacao_id
+    comercial = AlertaSistema.codigo.in_(_CODIGOS_ALERTA_COMERCIAL)
+    pode_producao = usuario.pode_no_plano("production.manage")
+    pode_comercial = usuario.pode_no_plano("leads.view")
+    if pode_producao:
+        if not pode_comercial:
+            da_organizacao = and_(da_organizacao, ~comercial)
+        return or_(da_organizacao, AlertaSistema.organizacao_id.is_(None))
+    if pode_comercial:
+        return and_(da_organizacao, comercial)
+    return None
+
+
+def _pode_resolver_alerta(usuario: UsuarioAutenticado, alerta: AlertaSistema) -> bool:
+    # O lembrete só encerra após as confirmações obrigatórias no fluxo de avisos.
+    if alerta.codigo.startswith(_PREFIXO_AVISO_CRITICO_PENDENTE):
+        return False
+    return alerta.organizacao_id == usuario.organizacao_id and (
+        usuario.pode_no_plano("production.manage")
+        or (alerta.codigo in _CODIGOS_ALERTA_COMERCIAL and usuario.pode_no_plano("leads.manage"))
+    )
+
+
+def _serializar_alerta_sistema(alerta: AlertaSistema, usuario: UsuarioAutenticado) -> dict:
+    resolvida = alerta.resolvido_em is not None
+    return {
+        "id": alerta.id,
+        "fonte": "sistema",
+        "severidade": alerta.severidade,
+        "titulo": alerta.codigo.replace("_", " ").capitalize(),
+        "mensagem": alerta.mensagem,
+        "criado_em": alerta.criado_em,
+        "lida": resolvida or _lido_pelo_usuario(alerta, usuario.id),
+        "resolvida": resolvida,
+        "pode_alterar_leitura": not resolvida,
+        "pode_resolver": not resolvida and _pode_resolver_alerta(usuario, alerta),
+        "url": _DESTINO_ALERTA.get(alerta.codigo, "/admin/producao"),
+    }
+
+
+async def _alerta_com_bloqueio(
+    session: AsyncSession, usuario: UsuarioAutenticado, item_id: int, *, somente_organizacao: bool = False
+) -> AlertaSistema:
+    escopo_alertas = _escopo_alertas_sistema(usuario)
+    if escopo_alertas is None:
+        raise HTTPException(404, "Notificação não encontrada")
+    consulta = select(AlertaSistema).where(AlertaSistema.id == item_id, escopo_alertas)
+    if somente_organizacao:
+        consulta = consulta.where(AlertaSistema.organizacao_id == usuario.organizacao_id)
+        if not usuario.pode_no_plano("production.manage"):
+            if not usuario.pode_no_plano("leads.manage"):
+                raise HTTPException(404, "Notificação não encontrada")
+            consulta = consulta.where(AlertaSistema.codigo.in_(_CODIGOS_ALERTA_COMERCIAL))
+    # Leitura e resolução usam o mesmo bloqueio da linha. Dois usuários
+    # não podem ler-alterar-gravar a lista ao mesmo tempo.
+    item = (await session.execute(consulta.with_for_update())).scalar_one_or_none()
+    if item is None:
+        raise HTTPException(404, "Notificação não encontrada")
+    return item
+
+
+async def _alterar_leitura_alerta(
+    session: AsyncSession, usuario: UsuarioAutenticado, item_id: int, *, lida: bool
+) -> None:
+    item = await _alerta_com_bloqueio(session, usuario, item_id)
+    if item.resolvido_em is not None:
+        if not lida:
+            raise HTTPException(409, "Não é possível marcar um alerta resolvido como não lido.")
+        return
+    if _lido_pelo_usuario(item, usuario.id) != lida:
+        _marcar_lido_pelo_usuario(item, usuario.id, lida)
 
 
 @router.get("/notificacoes/rotinas")
 async def listar_alertas_rotinas(
     session: SessionDep,
     usuario: DashboardDep,
-    limite: int = 50,
+    limite: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict:
-    """Alertas operacionais ativos para o sino: somente rotinas que exigem atenção.
-
-    Histórico jurídico, mensagens do portal e eventos informativos de sucesso
-    continuam disponíveis na central completa, mas não poluem o sino.
-    """
-    organizacao_id = getattr(usuario, "organizacao_id", 1)
-    pode_producao = usuario.pode("production.manage")
-    pode_comercial = usuario.pode("leads.view")
-    if not (pode_producao or pode_comercial):
+    """Conta todas as rotinas acionáveis não lidas, mas limita a lista do sino."""
+    escopo_alertas = _escopo_alertas_sistema(usuario)
+    if escopo_alertas is None:
         return {"total": 0, "itens": []}
-
-    filtros = [
-        AlertaSistema.resolvido_em.is_(None),
-        AlertaSistema.severidade.in_(_SEVERIDADES_ACIONAVEIS),
-    ]
-    if pode_producao and pode_comercial:
-        filtros.append(or_(AlertaSistema.organizacao_id == organizacao_id, AlertaSistema.organizacao_id.is_(None)))
-    elif pode_producao:
-        filtros.extend(
-            [
-                or_(AlertaSistema.organizacao_id == organizacao_id, AlertaSistema.organizacao_id.is_(None)),
-                or_(
-                    AlertaSistema.organizacao_id.is_(None),
-                    AlertaSistema.codigo.not_in(_CODIGOS_ALERTA_COMERCIAL),
-                ),
-            ]
+    linhas = (
+        await session.execute(
+            select(AlertaSistema, func.count().over().label("total"))
+            .where(
+                escopo_alertas,
+                AlertaSistema.resolvido_em.is_(None),
+                AlertaSistema.severidade.in_(_SEVERIDADES_ACIONAVEIS),
+                ~_alerta_lido_no_banco(usuario.id),
+            )
+            .order_by(AlertaSistema.criado_em.desc(), AlertaSistema.id.desc())
+            .limit(limite)
         )
-    else:
-        filtros.extend(
-            [
-                AlertaSistema.organizacao_id == organizacao_id,
-                AlertaSistema.codigo.in_(_CODIGOS_ALERTA_COMERCIAL),
-            ]
-        )
+    ).all()
+    # A janela conta no mesmo snapshot do LIMIT, sem carregar todo o histórico.
+    return {
+        "total": linhas[0][1] if linhas else 0,
+        "itens": [_serializar_alerta_sistema(item, usuario) for item, _ in linhas],
+    }
 
-    # Sem LIMIT no SQL (revisão do Codex no PR #152): os alertas de plataforma
-    # já lidos pelo usuário só são descartados abaixo, então limitar antes
-    # podia esconder alertas não lidos mais antigos. O conjunto é pequeno --
-    # só alertas abertos e acionáveis, um por código (dedup em
-    # app/alertas_plataforma.py) -- e o corte acontece depois do filtro.
-    alertas = (
-        await session.execute(select(AlertaSistema).where(*filtros).order_by(AlertaSistema.criado_em.desc()))
-    ).scalars().all()
-    itens = [
-        {
-            "id": item.id,
-            "fonte": "sistema",
-            "severidade": item.severidade,
-            "titulo": item.codigo.replace("_", " ").capitalize(),
-            "mensagem": item.mensagem,
-            "criado_em": item.criado_em,
-            "lida": False,
-            "url": _DESTINO_ALERTA.get(item.codigo, "/admin/producao"),
-        }
-        for item in alertas
-        if item.resolvido_em is None
-        and item.severidade in _SEVERIDADES_ACIONAVEIS
-        and not (item.organizacao_id is None and _lido_pelo_usuario(item, usuario.id))
-    ][:limite]
-    return {"total": len(itens), "itens": itens}
+
+@router.post("/notificacoes/sistema/{item_id}/resolver")
+async def resolver_notificacao_sistema(item_id: int, session: SessionDep, usuario: DashboardDep) -> dict:
+    """Encerra um alerta da organização; leitura pessoal não passa por aqui."""
+    item = await _alerta_com_bloqueio(session, usuario, item_id, somente_organizacao=True)
+    if not _pode_resolver_alerta(usuario, item):
+        raise HTTPException(404, "Notificação não encontrada")
+    if item.resolvido_em is None:
+        item.resolvido_em = datetime.now(UTC)
+        session.add(
+            criar_evento_auditoria(
+                organizacao_id=usuario.organizacao_id,
+                ator=usuario.ator,
+                actor_id=usuario.id,
+                acao="RESOLVER_ALERTA",
+                recurso=f"AlertaSistema:{item_id}",
+                sucesso=True,
+                status_http=200,
+            )
+        )
+    await session.commit()
+    return {"lida": True, "resolvida": True, "pode_alterar_leitura": False, "pode_resolver": False}
 
 
 @router.post("/notificacoes/{fonte}/{item_id}/lida")
 async def marcar_notificacao_lida(fonte: str, item_id: int, session: SessionDep, usuario: DashboardDep) -> dict:
-    """Marca uma notificação da central como lida/resolvida, respeitando a fonte."""
+    """Marca uma notificação da central como lida, respeitando a fonte."""
     organizacao_id = getattr(usuario, "organizacao_id", 1)
     agora = datetime.now(UTC)
     if fonte == "juridico" and usuario.pode("legal.view"):
@@ -610,20 +641,8 @@ async def marcar_notificacao_lida(fonte: str, item_id: int, session: SessionDep,
         item.status = "lida"
         item.lida_em = agora
         item.lida_por = usuario.ator
-    elif fonte == "sistema" and (usuario.pode("production.manage") or usuario.pode("leads.view")):
-        filtros_item = _filtros_alerta_do_item(usuario, item_id, organizacao_id)
-        # FOR UPDATE (revisão do Codex no PR #152): dois usuários marcando o
-        # mesmo alerta de plataforma ao mesmo tempo faziam ler-alterar-gravar
-        # em detalhes["lido_por"] e um sobrescrevia o outro.
-        item = (
-            await session.execute(select(AlertaSistema).where(*filtros_item).with_for_update())
-        ).scalar_one_or_none()
-        if item is None:
-            raise HTTPException(404, "Notificação não encontrada")
-        if item.organizacao_id is None:
-            _marcar_lido_pelo_usuario(item, usuario.id, True)
-        else:
-            item.resolvido_em = agora
+    elif fonte == "sistema":
+        await _alterar_leitura_alerta(session, usuario, item_id, lida=True)
     elif fonte == "mensagem_portal" and usuario.pode("leads.manage"):
         # Aqui item_id é o lead_id (uma notificação por lead, não por
         # mensagem) -- marca todas as mensagens não lidas do cliente
@@ -679,20 +698,8 @@ async def marcar_notificacao_nao_lida(fonte: str, item_id: int, session: Session
         item.status = "nova"
         item.lida_em = None
         item.lida_por = None
-    elif fonte == "sistema" and (usuario.pode("production.manage") or usuario.pode("leads.view")):
-        filtros_item = _filtros_alerta_do_item(usuario, item_id, organizacao_id)
-        # FOR UPDATE (revisão do Codex no PR #152): dois usuários marcando o
-        # mesmo alerta de plataforma ao mesmo tempo faziam ler-alterar-gravar
-        # em detalhes["lido_por"] e um sobrescrevia o outro.
-        item = (
-            await session.execute(select(AlertaSistema).where(*filtros_item).with_for_update())
-        ).scalar_one_or_none()
-        if item is None:
-            raise HTTPException(404, "Notificação não encontrada")
-        if item.organizacao_id is None:
-            _marcar_lido_pelo_usuario(item, usuario.id, False)
-        else:
-            item.resolvido_em = None
+    elif fonte == "sistema":
+        await _alterar_leitura_alerta(session, usuario, item_id, lida=False)
     else:
         raise HTTPException(404, "Notificação não encontrada")
     await session.commit()
@@ -727,36 +734,25 @@ async def marcar_todas_notificacoes(
             item.lida_por = usuario.ator if lida else None
             afetadas += 1
 
-    pode_producao = usuario.pode("production.manage")
-    pode_comercial_alertas = usuario.pode("leads.view")
-    if pode_producao or pode_comercial_alertas:
-        filtros_sistema = [
-            AlertaSistema.organizacao_id == organizacao_id,
-            AlertaSistema.resolvido_em.is_(None) if lida else AlertaSistema.resolvido_em.is_not(None),
-        ]
-        if pode_producao and not pode_comercial_alertas:
-            filtros_sistema.append(AlertaSistema.codigo.not_in(_CODIGOS_ALERTA_COMERCIAL))
-        elif pode_comercial_alertas and not pode_producao:
-            filtros_sistema.append(AlertaSistema.codigo.in_(_CODIGOS_ALERTA_COMERCIAL))
-        alertas = (await session.execute(select(AlertaSistema).where(*filtros_sistema))).scalars().all()
-        for item in alertas:
-            item.resolvido_em = agora if lida else None
-            afetadas += 1
-        if pode_producao:
-            # Alertas de plataforma abertos: leitura por usuário (ver
-            # _marcar_lido_pelo_usuario), nunca resolução global.
-            plataforma = (
-                await session.execute(
-                    select(AlertaSistema)
-                    .where(AlertaSistema.organizacao_id.is_(None), AlertaSistema.resolvido_em.is_(None))
-                    .order_by(AlertaSistema.id)
-                    .with_for_update()
+    escopo_alertas = _escopo_alertas_sistema(usuario)
+    if escopo_alertas is not None:
+        leitura_sql = _alerta_lido_no_banco(usuario.id)
+        alertas = (
+            await session.execute(
+                select(AlertaSistema)
+                .where(
+                    escopo_alertas,
+                    AlertaSistema.resolvido_em.is_(None),
+                    ~leitura_sql if lida else leitura_sql,
                 )
-            ).scalars().all()
-            for item in plataforma:
-                if _lido_pelo_usuario(item, usuario.id) != lida:
-                    _marcar_lido_pelo_usuario(item, usuario.id, lida)
-                    afetadas += 1
+                .order_by(AlertaSistema.id)
+                .with_for_update()
+            )
+        ).scalars().all()
+        for item in alertas:
+            if _lido_pelo_usuario(item, usuario.id) != lida:
+                _marcar_lido_pelo_usuario(item, usuario.id, lida)
+                afetadas += 1
 
     # "Marcar todas como não lidas" não se aplica a mensagens do portal --
     # reverter exigiria escolher qual mensagem específica desmarcar entre

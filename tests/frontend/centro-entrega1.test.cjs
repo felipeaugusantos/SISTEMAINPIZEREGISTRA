@@ -1,5 +1,5 @@
 // Entrega 1 (plano de correções 17/11/2026): R01 responsividade, R02
-// destino dos atalhos de WhatsApp, R03 avisos compactos no Centro,
+// destino dos atalhos de WhatsApp, R03 avisos compactos em todo o painel,
 // R04 fila de exclusões recolhida, R05 clareza de filtros e contagens.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -22,7 +22,23 @@ const lead = id => ({ id, nome: `Contato ${id}`, empresa: `Empresa ${id}`, statu
   criado_em: '2026-11-15T12:00:00Z', responsavel_nome: 'Operador Teste', proxima_acao_em: '2026-01-01T12:00:00Z', ultimo_contato_em: null,
   telefone: TELEFONES[id] || '', email: `c${id}@example.com`, tags: [] });
 
-async function fixture(page, { shell = false, exclusoes = 0 } = {}) {
+const AGORA = new Date('2026-11-17T12:00:00Z');
+const release = (id, classificacao, implantada_em, estado = {}) => ({
+  id, versao: `1.0.${id}`, titulo: `Versão ${id}`, impacto_usuario: `Impacto ${id}`, classificacao, implantada_em, estado,
+  leitura_obrigatoria: ['critica', 'correcao'].includes(classificacao), pode_adiar: classificacao !== 'critica',
+  modulos_afetados: [], evidencias: { aprovadas: 1, falharam: 0, ignoradas: 0 }, problema: '', correcao: '',
+});
+const releases = [
+  release(1, 'melhoria', '2026-10-15T12:00:00Z'),
+  release(2, 'critica', '2026-11-12T12:00:00Z', { adiada_ate: '2026-11-20T12:00:00Z' }),
+  release(3, 'critica', '2026-11-14T12:00:00Z'),
+  release(4, 'critica', '2026-11-16T12:00:00Z', { confirmada_em: '2026-11-16T14:00:00Z' }),
+  release(5, 'funcionalidade', '2026-11-15T12:00:00Z'),
+  release(6, 'correcao', '2026-11-16T12:00:00Z', { adiada_ate: '2026-11-20T12:00:00Z' }),
+  release(7, 'melhoria', '2026-11-18T12:00:00Z'),
+];
+
+async function fixture(page, { shell = false, exclusoes = 0, novidades = releases } = {}) {
   page.setDefaultTimeout(7000);
   const errors = [], requests = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -31,7 +47,10 @@ async function fixture(page, { shell = false, exclusoes = 0 } = {}) {
     requests.push({ path: p, query: u.searchParams, method: req.method(), body: req.postData() });
     if (p.startsWith('/static/')) return route.fulfill({ path: path.join(web, p) });
     if (p.startsWith('/admin/')) {
-      const file = p.startsWith('/admin/analises/') ? 'admin-analise.html' : p.startsWith('/admin/consulta') ? 'admin-consulta.html' : 'admin-leads.html';
+      const file = p === '/admin/atualizacoes' ? 'admin-atualizacoes.html'
+        : p.startsWith('/admin/configuracao/') ? 'admin-regras-automaticas.html'
+        : p.startsWith('/admin/analises/') ? 'admin-analise.html'
+        : p.startsWith('/admin/consulta') ? 'admin-consulta.html' : 'admin-leads.html';
       let html = read(file);
       if (!shell) html = html.replace(/<script[^>]*src="\/static\/admin-shell.js[^>]*><\/script>/g, '');
       return route.fulfill({ contentType: 'text/html', body: html });
@@ -46,11 +65,7 @@ async function fixture(page, { shell = false, exclusoes = 0 } = {}) {
     if (/\/v1\/admin\/leads\/\d+$/.test(p)) data = lead(Number(p.split('/').pop()));
     if (p.endsWith('/contatos')) data = { contatos: [], total: 0 };
     if (p === '/v1/admin/exclusoes-pesquisas') data = { itens: Array.from({ length: exclusoes }, (_, i) => ({ id: `sol${i + 1}`, pesquisa_marca: `Marca ${i + 1}`, status_solicitacao: 'pendente', criado_em: '2026-11-15T12:00:00Z', solicitante_nome: 'Op', motivo: 'duplicada' })), total: exclusoes };
-    if (p === '/v1/admin/atualizacoes') data = { novidades: [
-      { id: 'n1', versao: 'v1.0.1', titulo: 'Aviso comum 1', impacto_usuario: 'Impacto 1', classificacao: 'comum', leitura_obrigatoria: false, pode_adiar: true, estado: {} },
-      { id: 'n2', versao: 'v1.0.2', titulo: 'Aviso comum 2', impacto_usuario: 'Impacto 2', classificacao: 'comum', leitura_obrigatoria: false, pode_adiar: true, estado: {} },
-      { id: 'n3', versao: 'v1.1.0', titulo: 'Aviso crítico', impacto_usuario: 'Impacto crítico', classificacao: 'critica', leitura_obrigatoria: true, pode_adiar: false, estado: {} },
-    ], lidos: [], adiados: [] };
+    if (p === '/v1/admin/atualizacoes') data = { versao_implantada: '1.0.5', novidades };
     if (p.includes('/analises/')) data = { pesquisa: { id: 'r1', marca: 'Marca 1' }, permissoes: {}, relatorio_completo: {}, workflow: { state: 'PENDING_REVIEW', history: [] }, usuario: {} };
     if (p.endsWith('/classes-nice')) data = [];
     await route.fulfill({ json: data });
@@ -124,20 +139,62 @@ test('R01 820px: funil e ações cabem na própria célula', { timeout: 30000 },
   assert.deepEqual(f.errors, []);
 }));
 
-test('R03: Centro mostra resumo compacto; crítico aberto; expandir não grava leitura', { timeout: 30000 }, async () => browserTest(async browser => {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  const f = await fixture(page, { shell: true });
+test('R03: painel desktop e móvel mostram uma crítica por vez, ordenam e preservam as restantes', { timeout: 45000 }, async () => browserTest(async browser => {
+  for (const [width, pathname] of [[1440, '/admin/pesquisas'], [320, '/admin/configuracao/regras-automaticas']]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const f = await fixture(page, { shell: true });
+    await page.clock.setFixedTime(AGORA);
+    await page.goto('http://operations.test' + pathname);
+    const banner = page.locator('#admin-atualizacoes-banner');
+    await banner.waitFor();
+    assert.equal(await banner.locator('.admin-aviso-item').count(), 1);
+    assert.match(await banner.locator('h2').innerText(), /Atualização crítica.*1\.0\.3/);
+    assert.equal(await banner.locator('.admin-avisos-resumo').innerText(), '2 avisos críticos pendentes');
+    assert.equal(await banner.getByRole('link', { name: 'Ver Central de Atualizações' }).getAttribute('href'), '/admin/atualizacoes');
+    assert.equal(await banner.getByRole('button', { name: /adiar|lembrar/i }).count(), 0);
+    assert.equal(f.requests.some(r => r.method === 'POST' && /atualizacoes/.test(r.path)), false);
+    assert.ok(await banner.evaluate(el => el.getBoundingClientRect().right <= innerWidth
+      && el.querySelector('button').getBoundingClientRect().right <= innerWidth));
+    await banner.getByRole('button', { name: 'Confirmar leitura' }).focus();
+    await page.keyboard.press('Enter');
+    await banner.locator('[data-atualizacao-id="2"]').waitFor();
+    assert.equal(await banner.locator('.admin-avisos-resumo').innerText(), '1 aviso crítico pendente');
+    assert.equal(await banner.locator('h2').evaluate(el => document.activeElement === el), true);
+    await banner.getByRole('button', { name: 'Confirmar leitura' }).click();
+    await banner.locator('.admin-aviso-recente').waitFor();
+    assert.match(await banner.innerText(), /Nova atualização na plataforma · 1\.0\.5/);
+    assert.equal(await banner.getByRole('button').count(), 0);
+    assert.ok(!(await banner.innerText()).includes('1.0.6'), 'versão adiada não volta antes da data');
+    const confirms = f.requests.filter(r => r.method === 'POST' && r.path.endsWith('/confirmar-leitura'));
+    assert.deepEqual(confirms.map(r => [r.path, JSON.parse(r.body)]), [
+      ['/v1/admin/atualizacoes/3/confirmar-leitura', { confirmar: true }],
+      ['/v1/admin/atualizacoes/2/confirmar-leitura', { confirmar: true }],
+    ]);
+    assert.deepEqual(f.errors, []);
+    await page.close();
+  }
+}));
+
+test('R03: sem novidades recentes não há faixa; Central mantém histórico, confirmação e adiamento', { timeout: 30000 }, async () => browserTest(async browser => {
+  const page = await browser.newPage();
+  const f = await fixture(page, { shell: true, novidades: [releases[0], releases[3]] });
+  await page.clock.setFixedTime(AGORA);
+  const response = page.waitForResponse(r => r.url().endsWith('/v1/admin/atualizacoes'));
   await page.goto('http://operations.test/admin/pesquisas');
-  await page.locator('#admin-atualizacoes-banner').waitFor();
-  assert.match(await page.locator('.admin-avisos-resumo').innerText(), /3 avisos da plataforma \(1 crítico\)/);
-  assert.ok(await page.locator('[data-atualizacao-id="n3"]').isVisible());
-  assert.ok(!(await page.locator('[data-atualizacao-id="n1"]').isVisible()));
-  await page.locator('[data-toggle-avisos]').click();
-  assert.ok(await page.locator('[data-atualizacao-id="n1"]').isVisible());
-  assert.equal(f.requests.filter(r => r.path.includes('confirmar-leitura')).length, 0);
-  await page.locator('[data-atualizacao-id="n1"] [data-confirmar-atualizacao]').click();
-  await page.waitForFunction(() => !document.querySelector('[data-atualizacao-id="n1"]'));
-  assert.equal(f.requests.filter(r => r.path.includes('confirmar-leitura')).length, 1);
+  await response;
+  await page.waitForFunction(() => !document.querySelector('#admin-current-user').textContent.includes('Carregando'));
+  assert.equal(await page.locator('#admin-atualizacoes-banner').count(), 0);
+  const anteriores = f.requests.filter(r => r.path === '/v1/admin/atualizacoes').length;
+  await page.goto('http://operations.test/admin/atualizacoes');
+  const rotina = page.locator('[data-update-id="1"]');
+  await rotina.waitFor();
+  assert.equal(await page.locator('#admin-atualizacoes-banner').count(), 0);
+  assert.equal(f.requests.filter(r => r.path === '/v1/admin/atualizacoes').length, anteriores + 1);
+  assert.ok(await rotina.getByRole('button', { name: 'Confirmar leitura' }).isVisible());
+  assert.ok(await rotina.getByRole('button', { name: 'Adiar aviso' }).isVisible());
+  await rotina.getByRole('button', { name: 'Adiar aviso' }).click();
+  await page.waitForFunction(() => document.querySelector('#updates-message').textContent.includes('Aviso adiado'));
+  assert.ok(f.requests.some(r => r.path.endsWith('/atualizacoes/1/adiar') && JSON.parse(r.body).dias === 7));
   assert.deepEqual(f.errors, []);
 }));
 

@@ -16,3 +16,16 @@
 [data-admin-section="notificacoes"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 [data-admin-section="notificacoes"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }
 [data-admin-section="notificacoes"] :is(a, button, input):focus-visible { outline-color: var(--zr-green); }
+
+.notif-item-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 1 auto;
+}
+.notif-item-actions button { white-space: normal; }
+@media (max-width: 640px) {
+  .notif-list-page > li:has(.notif-item-actions) { flex-wrap: wrap; }
+  .notif-list-page > li > .notif-item-actions { flex: 1 0 100%; }
+}

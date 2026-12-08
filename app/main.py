@@ -72,7 +72,7 @@ from app.api.versoes_sistema import router as versoes_sistema_router
 from app.api.vigilancia import router as vigilancia_router
 from app.api.visual import router as visual_router
 from app.asset_versioning import pagina_html
-from app.auth import exigir_permissao, exigir_qualquer_permissao, obter_usuario_atual
+from app.auth import UsuarioAutenticado, exigir_permissao, exigir_qualquer_permissao, obter_usuario_atual
 from app.database import get_session
 from app.models import EventoOperacional, RpiImportacao, RpiSyncEstado, RpiSyncExecucao
 from app.observability import observar_requisicao
@@ -389,10 +389,14 @@ async def painel_operacao_juridica() -> HTMLResponse:
 @app.get(
     "/admin/crm",
     include_in_schema=False,
-    dependencies=[Depends(exigir_permissao("crm.view"))],
 )
-async def painel_crm() -> HTMLResponse:
-    return pagina_html(web_dir / "admin-crm.html", static_dir)
+async def painel_crm(usuario: Annotated[UsuarioAutenticado, Depends(exigir_permissao("crm.view"))]) -> HTMLResponse:
+    def renderizar(html: str) -> str:
+        if usuario.pode_no_plano("leads.view"):
+            return html
+        return html.replace('id="crm-open-contacts"', 'id="crm-open-contacts" hidden', 1)
+
+    return pagina_html(web_dir / "admin-crm.html", static_dir, renderizar=renderizar)
 
 
 @app.get(

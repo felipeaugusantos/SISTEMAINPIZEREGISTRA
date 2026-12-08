@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from fastapi.testclient import TestClient
 
 from app.auth import obter_usuario_atual
@@ -746,6 +748,26 @@ def test_tela_de_leads_permite_distribuir_sem_responsavel_em_lote() -> None:
     assert "atualizarBotaoDistribuir" in script
     # Só aparece para quem gerencia leads e só quando há algo pra distribuir.
     assert "botao.hidden = !state.canManage || state.semResponsavel === 0;" in script
+
+
+def test_crm_atalho_contatos_respeita_permissao_e_plano() -> None:
+    cliente = TestClient(app)
+    casos = (
+        (usuario_teste(perfil="operador", permissoes={"crm.view"}), False),
+        (usuario_teste(perfil="operador", permissoes={"crm.view", "leads.view"}), True),
+        (usuario_teste(perfil="administrador"), True),
+        (replace(usuario_teste(perfil="administrador"), modulos_plano=frozenset({"crm"})), False),
+    )
+    try:
+        for usuario, autorizado in casos:
+            app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
+            crm = cliente.get("/admin/crm")
+            assert crm.status_code == 200
+            assert ('id="crm-open-contacts" hidden' in crm.text) is not autorizado
+            assert 'id="crm-open-contacts"' in crm.text
+            assert cliente.get("/admin/pesquisas").status_code == (200 if autorizado else 403)
+    finally:
+        _limpar_auth()
 
 
 def test_crm_abre_contato_usa_a_mesma_tela_do_lead() -> None:

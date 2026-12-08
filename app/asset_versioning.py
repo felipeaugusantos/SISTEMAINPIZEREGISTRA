@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi.responses import HTMLResponse
@@ -50,9 +51,18 @@ def versionar_html(html: str, static_dir: Path) -> str:
     return _PADRAO.sub(trocar, html)
 
 
-def pagina_html(caminho: Path, static_dir: Path, headers: dict[str, str] | None = None) -> HTMLResponse:
+def pagina_html(
+    caminho: Path,
+    static_dir: Path,
+    headers: dict[str, str] | None = None,
+    *,
+    renderizar: Callable[[str], str] | None = None,
+) -> HTMLResponse:
     """Le a pagina, versiona os assets e responde com revalidacao obrigatoria."""
     # O hash dos assets e memoizado por mtime, entao reprocessar o HTML a cada
     # requisicao e barato e reflete qualquer alteracao de pagina ou asset.
-    html = versionar_html(caminho.read_text(encoding="utf-8"), static_dir)
+    html = caminho.read_text(encoding="utf-8")
+    if renderizar is not None:
+        html = renderizar(html)
+    html = versionar_html(html, static_dir)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache", **(headers or {})})

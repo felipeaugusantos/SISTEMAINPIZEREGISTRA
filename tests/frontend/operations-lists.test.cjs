@@ -286,6 +286,8 @@ test('Radar: triagem e verificação de site com feedback imediato e sem duplica
     const page = await browser.newPage();
     let cliquesDisparados = 0;
     let triado = false;
+    let liberarTriagem;
+    const respostaTriagem = new Promise(resolve => { liberarTriagem = resolve; });
     const { errors } = await fixture(page, {
       response: async (route, url) => {
         const p = url.pathname;
@@ -296,7 +298,8 @@ test('Radar: triagem e verificação de site com feedback imediato e sem duplica
         }
         if (p.endsWith('/triar-marca')) {
           cliquesDisparados += 1;
-          triado = false; // o resultado só aparece na listagem depois do "worker"
+          // Mantém o POST em voo até checar o estado imediatamente após o clique.
+          await respostaTriagem;
           return route.fulfill({ json: { job_id: 'j1', duplicado: false } }).then(() => true);
         }
         return false;
@@ -305,16 +308,26 @@ test('Radar: triagem e verificação de site com feedback imediato e sem duplica
     await page.goto('http://operations.test/admin/prospeccao');
     await page.waitForSelector('.prospeccao-item');
     const botao = page.locator('[data-triar]');
-    await botao.click({ force: true });
-    await botao.click({ force: true }).catch(() => {}); // segundo clique rápido não deve duplicar
-    await page.waitForTimeout(300);
-    assert.equal(cliquesDisparados, 1, 'cliques repetidos não devem gerar nova requisição');
-    assert.ok(await page.locator('[data-triar][disabled]').count() >= 1, 'botão deve ficar desabilitado com rótulo de aguardando');
-    assert.match(await page.locator('[data-triar]').first().innerText(), /Triando marca/);
-    // o worker conclui: a próxima leitura da listagem traz o resultado e encerra o pendente
+    const pedido = page.waitForRequest(r => r.url().endsWith('/triar-marca') && r.method() === 'POST');
+    try {
+      await botao.click();
+      await pedido;
+      const pendente = page.locator('[data-triar][disabled]').filter({ hasText: 'Triando marca' });
+      await pendente.waitFor({ state: 'visible' });
+      await pendente.click({ force: true });
+      assert.equal(cliquesDisparados, 1, 'cliques repetidos não devem gerar nova requisição');
+      // Aguarda a lista atualizar após o aceite do job, sem supor a duração do reload.
+      const lista = page.waitForResponse(r => new URL(r.url()).pathname === '/v1/admin/prospects');
+      liberarTriagem();
+      await lista;
+      await pendente.waitFor({ state: 'visible' });
+    } finally {
+      liberarTriagem();
+    }
+    // O worker conclui: a próxima leitura da listagem encerra o pendente.
     triado = true;
-    await page.waitForTimeout(4500);
-    assert.equal(await page.locator('[data-triar]').count(), 0, 'após concluir, o botão de triar desaparece');
+    await botao.waitFor({ state: 'detached' });
+    assert.equal(cliquesDisparados, 1, 'a triagem foi solicitada uma única vez');
     assert.deepEqual(errors, []);
     await page.close();
   } finally { await browser.close(); }

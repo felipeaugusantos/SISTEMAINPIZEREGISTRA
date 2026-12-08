@@ -4,13 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const web = path.resolve(__dirname, '../../app/web');
-const screens = { '/admin': 'admin.html', '/admin/atualizacoes': 'admin-atualizacoes.html', '/admin/relatorios': 'admin-relatorios.html', '/admin/pesquisas': 'admin-leads.html', '/admin/prospeccao': 'admin-prospeccao.html', '/admin/consulta': 'admin-consulta.html' };
-async function fixture(page, baselineCss) {
+const screens = { '/admin': 'admin.html', '/admin/atualizacoes': 'admin-atualizacoes.html', '/admin/relatorios': 'admin-relatorios.html', '/admin/pesquisas': 'admin-leads.html', '/admin/prospeccao': 'admin-prospeccao.html', '/admin/consulta': 'admin-consulta.html', '/admin/aprendizado': 'admin-aprendizado.html' };
+async function fixture(page, user = { nome: 'Equipe de teste', perfil: 'administrador', permissoes: [] }, onNotifications = () => {}) {
   await page.route('**/*', async route => {
     const p = new URL(route.request().url()).pathname;
-    if (p === '/static/styles.css' && baselineCss) return route.fulfill({ contentType: 'text/css', body: baselineCss });
     if (p.startsWith('/static/')) return route.fulfill({ path: path.join(web, p) });
-    if (p === '/v1/auth/me') return route.fulfill({ json: { nome: 'Equipe de teste', perfil: 'administrador', permissoes: [] } });
+    if (p === '/v1/auth/me') return route.fulfill({ json: user });
+    if (p === '/v1/admin/notificacoes/rotinas') { onNotifications(); return route.fulfill({ json: { total: 3 } }); }
     if (p.startsWith('/v1/')) return route.fulfill({ json: { novidades: [] } });
     const file = screens[p];
     if (!file) return route.fulfill({ status: 404, body: '' });
@@ -24,7 +24,7 @@ const LOGO = '/static/assets/ze-registra-logo-tema-claro.png';
 async function abrirNavegacao(page) {
   if (await page.locator('#btn-mobile-menu').isVisible()) await page.locator('#btn-mobile-menu').click();
 }
-test('cabeçalho em 2 níveis mantém marca, ações e departamentos em seis páginas e quatro larguras', async () => {
+test('cabeçalho em 2 níveis mantém marca, ações e departamentos em sete páginas e quatro larguras', async () => {
   const browser = await chromium.launch();
   try { for (const width of [1440, 1024, 820, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } }); const errors = []; page.on('pageerror', e => errors.push(e.message)); await fixture(page);
@@ -36,10 +36,11 @@ test('cabeçalho em 2 níveis mantém marca, ações e departamentos em seis pá
       const arte = await logo.evaluate(async el => { await el.decode(); const s = getComputedStyle(el), r = el.getBoundingClientRect(); return { fit: s.objectFit, filter: s.filter, height: Math.round(r.height), natural: el.naturalWidth }; });
       assert.equal(arte.fit, 'contain'); assert.equal(arte.filter, 'none'); assert.equal(arte.height, 36); assert.ok(arte.natural > 0);
       for (const id of ['#btn-global-search', '#btn-notifications', '#btn-user-profile']) assert.equal(await page.locator(id).isVisible(), true, `${id} em ${url} a ${width}px`);
+      assert.equal(await page.getByRole('button', { name: 'Buscar ferramenta', exact: true }).count(), 1);
       await abrirNavegacao(page);
       assert.equal(await page.locator('#dept-nav').isVisible(), true);
       assert.equal(await page.locator('.zr-dept-item[data-dept="overview"] a').first().isVisible(), true);
-      assert.equal(await page.locator('.zr-dept-item.is-active').count() >= 1, true, `aba ativa em ${url}`);
+      if (url !== '/admin/aprendizado') assert.equal(await page.locator('.zr-dept-item.is-active').count() >= 1, true, `aba ativa em ${url}`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `overflow horizontal em ${url} a ${width}px`);
       if (await page.locator('#btn-mobile-menu').isVisible()) await page.locator('#btn-mobile-menu').click();
     }
@@ -59,9 +60,51 @@ test('submenu abre por clique e fecha com Esc; busca Ctrl+K encontra e abre a fe
     assert.equal(await item.locator('.zr-dept-menu a[href="/admin/pesquisas"]').isVisible(), false);
     await page.keyboard.press('Control+k');
     assert.equal(await page.locator('#zr-search-dialog').evaluate(el => el.open), true);
+    await page.locator('#zr-search-input').fill('conciliacao');
+    assert.equal(await page.locator('#zr-search-results a').first().getAttribute('href'), '/admin/financeiro/conciliacao');
     await page.locator('#zr-search-input').fill('relat');
     assert.equal(await page.locator('#zr-search-results a').count(), 1);
     await page.keyboard.press('Enter');
     await page.waitForURL('http://sidebar.test/admin/relatorios');
+  } finally { await browser.close(); }
+});
+
+test('sino acompanha dashboard.view e não consulta rotinas para Financeiro', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [perfil, permissoes, esperado] of [
+      ['financeiro', ['finance.view'], false],
+      ['operador', ['dashboard.view'], true],
+    ]) {
+      const page = await browser.newPage();
+      let consultas = 0;
+      await fixture(page, { nome: 'Equipe', perfil, permissoes }, () => consultas++);
+      await page.goto('http://sidebar.test/admin');
+      await page.waitForFunction(() => document.querySelector('#user-display-role').textContent !== 'Carregando…');
+      assert.equal(await page.locator('#btn-notifications').isVisible(), esperado);
+      if (esperado) await page.getByRole('link', { name: 'Notificações (3 pendentes)' }).waitFor();
+      assert.equal(consultas, Number(esperado));
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
+test('CRM segue crm.view no menu e na busca; perfil não mostra link de API desativada', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const [permissao, esperado] of [['crm.view', true], ['leads.view', false]]) {
+      const page = await browser.newPage();
+      await fixture(page, { nome: 'Equipe', perfil: 'operador', permissoes: ['dashboard.view', permissao] });
+      await page.goto('http://sidebar.test/admin');
+      await page.waitForFunction(() => document.querySelector('#user-display-role').textContent !== 'Carregando…');
+      assert.equal(await page.locator('#dept-nav a[href="/admin/crm"]').count(), Number(esperado));
+      await page.locator('#btn-global-search').click();
+      await page.locator('#zr-search-input').fill('CRM');
+      assert.equal(await page.locator('#zr-search-results a[href="/admin/crm"]').count(), Number(esperado));
+      await page.keyboard.press('Escape');
+      await page.locator('#btn-user-profile').click();
+      assert.equal(await page.locator('#zr-profile-menu a[href="/docs"]').count(), 0);
+      await page.close();
+    }
   } finally { await browser.close(); }
 });

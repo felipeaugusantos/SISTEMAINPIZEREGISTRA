@@ -51,11 +51,11 @@ branch = true
 [tool.coverage.report]
 skip_empty = true
 # Medicao real em 14/09/2026 (CI run 34886187498): 67% combinado (linhas +
-# branches), 1330 testes. Piso inicial deliberadamente abaixo do medido
-# (Fase 3 da missao de maturidade tecnica: "limite global inicial seguro",
-# nao arbitrario) para nao travar o pipeline por ruido -- so impede regressao
-# grande. Deve subir gradualmente conforme a cobertura cresce.
-fail_under = 65
+# branches), 1330 testes. O piso subiu de 65 para 70 em 08/12/2026: medindo
+# localmente, sem os testes que exigem PostgreSQL, o total (linhas + branches)
+# ja e 75%; no CI, com o banco, fica acima disso. Continuar subindo aos poucos
+# (1 a 2 pontos por vez), sempre abaixo do valor medido, para so barrar regressao.
+fail_under = 70
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

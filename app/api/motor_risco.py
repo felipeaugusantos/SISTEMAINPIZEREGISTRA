@@ -15,6 +15,7 @@ from app.schemas import (
 )
 from app.trademarks.risk import MODO_MOTOR, VERSAO_MOTOR
 
+# Mantém o prefixo /v1/admin/fase3 por compatibilidade com clientes e páginas existentes.
 router = APIRouter(prefix="/v1/admin/fase3", tags=["motor de risco em modo sombra"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 AdminDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("risk.view"))]

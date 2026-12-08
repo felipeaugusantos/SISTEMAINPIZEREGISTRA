@@ -108,6 +108,13 @@ class Settings(BaseSettings):
     default_organization_id: int = 1
     # Padrão restritivo: curinga só por opt-in explícito (e nunca em produção).
     cors_allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
+    # Pool de conexões do PostgreSQL (por processo: api, worker e rpi-sync têm um pool cada).
+    # Máximo de conexões por processo = db_pool_size + db_max_overflow; some os processos
+    # e mantenha o total abaixo do max_connections do servidor (padrão do PostgreSQL: 100).
+    db_pool_size: int = Field(default=5, ge=1, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_timeout_seconds: int = Field(default=30, ge=1, le=300)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=86400)
     redis_url: str = "redis://localhost:6379/0"
     redis_required: bool = False
     queue_retry_base_seconds: int = 5

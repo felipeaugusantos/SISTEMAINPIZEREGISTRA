@@ -30,8 +30,6 @@ from app.api.crm_admin import router as crm_router
 from app.api.email_leads_config import router as email_leads_config_router
 from app.api.escritorio import router as escritorio_router
 from app.api.exclusoes import router as exclusoes_router
-from app.api.fase2 import router as fase2_router
-from app.api.fase3 import router as fase3_router
 from app.api.feature_flags import router as feature_flags_router
 from app.api.figurativa import router as figurativa_router
 from app.api.financeiro import exigir_acesso_log_financeiro
@@ -43,6 +41,7 @@ from app.api.leads_guias import router as leads_guias_router
 from app.api.leads_propostas import router as leads_propostas_router
 from app.api.mensageria import router as mensageria_router
 from app.api.monitoramento import router as monitoramento_router
+from app.api.motor_risco import router as motor_risco_router
 from app.api.nfse import router as nfse_router
 from app.api.observabilidade import router as observabilidade_router
 from app.api.openwa_webhook import router as openwa_webhook_router
@@ -69,6 +68,7 @@ from app.api.scripts_atendimento_config import router as scripts_atendimento_con
 from app.api.social_auth import router as social_auth_router
 from app.api.tv_monitoramento import router as tv_monitoramento_router
 from app.api.usuarios import router as usuarios_router
+from app.api.validacao_tecnica import router as validacao_tecnica_router
 from app.api.versoes_sistema import router as versoes_sistema_router
 from app.api.vigilancia import router as vigilancia_router
 from app.api.visual import router as visual_router
@@ -156,8 +156,8 @@ app.include_router(prospeccao_router)
 app.include_router(prospeccao_campanhas_router)
 app.include_router(privacidade_router)
 app.include_router(pesquisas_router)
-app.include_router(fase2_router)
-app.include_router(fase3_router)
+app.include_router(validacao_tecnica_router)
+app.include_router(motor_risco_router)
 app.include_router(admin_router)
 app.include_router(painel_router)
 app.include_router(portal_cliente_router)
@@ -590,7 +590,7 @@ async def central_analise_marca(pesquisa_id: str) -> HTMLResponse:
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("validation.view"))],
 )
-async def painel_fase2() -> HTMLResponse:
+async def painel_validacao_tecnica() -> HTMLResponse:
     return pagina_html(web_dir / "admin-fase2.html", static_dir)
 
 
@@ -604,7 +604,7 @@ async def painel_validacao() -> HTMLResponse:
 
 
 @app.get("/admin/fase3", include_in_schema=False, dependencies=[Depends(exigir_permissao("risk.view"))])
-async def painel_fase3() -> HTMLResponse:
+async def painel_motor_risco() -> HTMLResponse:
     return pagina_html(web_dir / "admin-fase3.html", static_dir)
 
 

@@ -14,14 +14,15 @@ from app.schemas import (
     Fase2AdminResponse,
 )
 
-router = APIRouter(prefix="/v1/admin/fase2", tags=["validação da fase 2"])
+# Mantém o prefixo /v1/admin/fase2 por compatibilidade com clientes e páginas existentes.
+router = APIRouter(prefix="/v1/admin/fase2", tags=["validação técnica"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 AdminDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("validation.view"))]
 WriteDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("validation.review"))]
 
 
 @router.get("", response_model=Fase2AdminResponse)
-async def obter_fase2(session: SessionDep, _: AdminDep) -> Fase2AdminResponse:
+async def obter_validacao_tecnica(session: SessionDep, _: AdminDep) -> Fase2AdminResponse:
     afinidades = (
         (
             await session.execute(

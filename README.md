@@ -8,6 +8,8 @@ O sistema consulta exclusivamente a **Seção V — Marcas** da Revista da Propr
 
 O escopo comercial auditado, incluindo recursos parciais e ainda não implementados, está documentado na [matriz “prometido × implementado”](docs/matriz-prometido-implementado.md).
 
+Toda a documentação técnica e operacional está indexada em [docs/README.md](docs/README.md).
+
 ## Estado da Release Candidate
 
 - **IMPLEMENTADO:** instalação e upgrade por Alembic, RPI monitorada, Busca V4 técnica, risco determinístico, revisão humana, SaaS/RLS, CRM, jurídico, financeiro operacional, auditoria e backup/restore.

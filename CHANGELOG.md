@@ -1,6 +1,6 @@
 # Changelog
 
-> **Este arquivo está desatualizado desde 26/08/2026.** As atualizações do
+> **Este arquivo está desatualizado desde 26/08/2026.** Veja também o [índice da documentação](docs/README.md). As atualizações do
 > sistema passaram a ser registradas na **Central de Atualizações**
 > (`/admin/atualizacoes`), com evidências de teste, impacto e plano de
 > rollback por versão. Este histórico abaixo é mantido só como referência

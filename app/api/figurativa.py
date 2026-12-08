@@ -21,8 +21,8 @@ OperadorDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("leads.view
 # descartar uma anterioridade figurativa) ou decidem se um novo modelo de
 # similaridade pode ser publicado -- exigiam só leads.view, a mesma
 # permissão ampla que qualquer perfil comercial tem. Os módulos irmãos que
-# fazem o mesmo tipo de julgamento (app/api/fase2.py = Validação,
-# app/api/fase3.py = Risco) exigem validation.review/risk.review pra
+# fazem o mesmo tipo de julgamento (app/api/validacao_tecnica.py = Validação,
+# app/api/motor_risco.py = Risco) exigem validation.review/risk.review pra
 # escrever; aqui alinhado ao mesmo padrão (benchmark é decisão de ciclo de
 # vida de modelo, mais perto de learning.manage).
 ValidacaoDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("validation.review"))]

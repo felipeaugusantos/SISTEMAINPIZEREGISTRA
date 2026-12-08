@@ -100,3 +100,15 @@ def test_autenticacao_de_integracao_aceita_token_forte() -> None:
         inpi_integration_token="token-de-integracao-com-mais-de-32-caracteres",
     )
     assert settings.integration_auth_enabled is True
+
+
+def test_pool_de_conexoes_tem_padroes_e_limites():
+    from pydantic import ValidationError
+
+    from app.settings import Settings
+
+    padrao = Settings()
+    assert (padrao.db_pool_size, padrao.db_max_overflow) == (5, 10)
+    assert padrao.db_pool_recycle_seconds >= 60
+    with pytest.raises(ValidationError):
+        Settings(db_pool_size=0)

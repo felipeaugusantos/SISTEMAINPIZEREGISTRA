@@ -295,6 +295,7 @@ async def coletar_condicoes(session: AsyncSession, agora: datetime) -> tuple[lis
     try:
         snapshot = await asyncio.wait_for(ler_snapshot(), timeout=2.0)
     except Exception:  # noqa: BLE001
+        logger.warning("Alertas: falha ao ler o snapshot dos backups", exc_info=True)
         snapshot = None
     if isinstance(snapshot, dict):
         condicoes += condicoes_backup_vps(snapshot)
@@ -409,6 +410,7 @@ async def ler_avaliador_em() -> str | None:
     try:
         return await redis.get(REDIS_AVALIADOR)
     except Exception:  # noqa: BLE001
+        logger.warning("Alertas: falha ao ler o horário do avaliador", exc_info=True)
         return None
     finally:
         await redis.aclose()

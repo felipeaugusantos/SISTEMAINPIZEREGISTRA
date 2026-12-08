@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 import httpx
+from dns.exception import DNSException
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select, update
@@ -668,7 +669,7 @@ async def verificar_dominio(
     esperado = f"ze-registra-verification={item.codigo_verificacao}"
     try:
         valores = await asyncio.to_thread(_consultar_txt, f"_ze-registra.{item.dominio}")
-    except Exception as exc:
+    except (DNSException, OSError) as exc:
         raise HTTPException(422, f"Registro TXT ainda não encontrado: {type(exc).__name__}") from exc
     if esperado not in valores:
         raise HTTPException(422, "Registro TXT não corresponde ao código esperado")

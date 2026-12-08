@@ -1000,6 +1000,7 @@ async def _atualizar_heartbeat_worker() -> None:
             )
             await session.commit()
     except Exception:
+        logger.warning("Falha ao gravar o heartbeat do worker", exc_info=True)
         return
 
 

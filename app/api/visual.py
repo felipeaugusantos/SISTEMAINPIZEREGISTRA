@@ -78,7 +78,7 @@ async def validar_imagem(
         texto = pytesseract.image_to_string(Image.open(BytesIO(conteudo))).strip()
         ocr = {"status": "concluido", "texto": texto, "confianca": None}
     except Exception:
-        pass
+        logger.warning("Falha ao executar o OCR da imagem", exc_info=True)
     # Achado da Fase 14.2 (auditoria fina da busca figurativa, 23/09/2026):
     # o "score visual" antigo passava similaridade=1.0 fixo pro fator de
     # maior peso (55%) mesmo sem nenhuma comparação real com acervo --

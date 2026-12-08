@@ -106,14 +106,27 @@ def test_preflight_permite_integracao_publica_sem_credenciais_de_cookie() -> Non
     resposta = TestClient(app).options(
         "/v1/pesquisas-marca",
         headers={
-            "Origin": "https://cliente.example",
+            "Origin": "http://localhost:8000",
             "Access-Control-Request-Method": "POST",
             "Access-Control-Request-Headers": "content-type,x-integration-key",
         },
     )
     assert resposta.status_code == 200
-    assert resposta.headers["access-control-allow-origin"] == "*"
+    # O padrão de CORS é restritivo: só origens configuradas são ecoadas, nunca "*".
+    assert resposta.headers["access-control-allow-origin"] == "http://localhost:8000"
     assert "access-control-allow-credentials" not in resposta.headers
+
+
+def test_preflight_recusa_origem_nao_configurada_por_padrao() -> None:
+    resposta = TestClient(app).options(
+        "/v1/pesquisas-marca",
+        headers={
+            "Origin": "https://cliente.example",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert resposta.status_code == 400
+    assert "access-control-allow-origin" not in resposta.headers
 
 
 def test_plano_rejeita_limite_nao_aplicado_e_valor_negativo() -> None:

@@ -18,6 +18,7 @@ Regras de produto (decisão do usuário):
 """
 
 import hashlib
+import logging
 import os
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
@@ -31,6 +32,8 @@ from app.auditing import criar_evento_auditoria
 from app.auth import UsuarioAtualDep, UsuarioAutenticado
 from app.database import get_session, session_factory
 from app.models import FeatureFlag, FeatureFlagEvento, FeatureFlagOrganizacao, Organizacao
+
+logger = logging.getLogger(__name__)
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -146,6 +149,7 @@ async def registrar_evento_flag(
             )
             await session.commit()
     except Exception:
+        logger.warning("Falha ao registrar evento de feature flag", exc_info=True)
         return
 
 
@@ -233,6 +237,7 @@ async def registrar_resultado_flag(
                 return
             grupo = await _grupo_correspondente(session, flag, organizacao_id, administrador=administrador) or grupo
     except Exception:
+        logger.warning("Falha ao resolver o grupo da feature flag %s", codigo, exc_info=True)
         return
     await registrar_evento_flag(codigo, organizacao_id, grupo, tipo, duracao_ms=duracao_ms, detalhes=detalhes)
 

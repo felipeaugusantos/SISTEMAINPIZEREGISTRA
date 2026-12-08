@@ -116,6 +116,7 @@ class RateLimiter:
             except HTTPException:
                 raise
             except Exception:
+                logger.warning("Rate limit: Redis indisponível; circuito aberto (modo degradado)", exc_info=True)
                 _abrir_circuito()
         # Redis habilitado mas indisponível (circuito aberto): modo degradado.
         self._aplicar_memoria(chave_escopo, degradado=usa_redis)

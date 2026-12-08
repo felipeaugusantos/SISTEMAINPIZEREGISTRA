@@ -106,7 +106,7 @@ def test_preflight_cors_permite_o_cabecalho_do_captcha() -> None:
     resposta = TestClient(app).options(
         "/v1/leads",
         headers={
-            "Origin": "https://cliente.example",
+            "Origin": "http://localhost:8000",
             "Access-Control-Request-Method": "POST",
             "Access-Control-Request-Headers": "content-type,x-captcha-token",
         },

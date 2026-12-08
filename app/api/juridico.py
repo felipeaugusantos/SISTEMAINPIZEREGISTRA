@@ -2174,7 +2174,7 @@ async def registrar_entrega(
     if dados.documento_base64:
         try:
             conteudo = base64.b64decode(dados.documento_base64, validate=True)
-        except Exception as exc:
+        except ValueError as exc:  # binascii.Error herda de ValueError
             raise HTTPException(422, "documento_base64 inválido") from exc
         if len(conteudo) > TAMANHO_MAXIMO_DOCUMENTO_ENTREGA:
             raise HTTPException(

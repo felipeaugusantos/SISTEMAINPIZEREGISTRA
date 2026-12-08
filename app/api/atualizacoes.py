@@ -374,7 +374,7 @@ async def _anexar_arquivo(
 ) -> None:
     try:
         conteudo = base64.b64decode(anexo.conteudo_base64, validate=True)
-    except Exception as exc:
+    except ValueError as exc:  # binascii.Error herda de ValueError
         raise HTTPException(422, "Anexo inválido (base64 malformado)") from exc
     if not conteudo:
         raise HTTPException(422, "Anexo vazio")

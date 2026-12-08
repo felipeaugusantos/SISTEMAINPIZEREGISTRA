@@ -144,6 +144,7 @@ async def _registrar(
             await session.commit()
     except Exception:
         # Falhas de observabilidade nunca podem interromper a operação principal.
+        logger.warning("Falha ao registrar a observabilidade da requisição", exc_info=True)
         return
 
 

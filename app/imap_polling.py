@@ -52,6 +52,7 @@ def _extrair_corpo(mensagem: Message) -> str:
         try:
             conteudo = parte.get_payload(decode=True)
         except Exception:
+            logger.debug("Parte do e-mail ilegível; ignorada", exc_info=True)
             continue
         if conteudo is None:
             continue

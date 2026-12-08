@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UsuarioAutenticado, exigir_permissao, hash_ip
@@ -149,7 +150,7 @@ async def criar_projeto_busca(
     session.add(projeto)
     try:
         await session.commit()
-    except Exception as exc:
+    except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Já existe um projeto com esse nome") from exc
     await session.refresh(projeto)

@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.portal_cliente import ClientDep
@@ -227,7 +228,7 @@ async def vincular_processo(
     )
     try:
         await session.commit()
-    except Exception as exc:
+    except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Processo já vinculado a este ativo") from exc
     return {"id": link.id, "ativo_id": ativo.id, "processo_id": processo.id, "papel": link.papel}
@@ -278,7 +279,7 @@ async def adicionar_parte(
     )
     try:
         await session.commit()
-    except Exception as exc:
+    except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Parte já cadastrada neste ativo") from exc
     return {"id": parte.id, **dados.model_dump()}
@@ -291,7 +292,7 @@ async def adicionar_documento(
     ativo = await _obter_ativo(session, usuario, ativo_id)
     try:
         conteudo = base64.b64decode(dados.conteudo_base64, validate=True)
-    except Exception as exc:
+    except ValueError as exc:  # binascii.Error herda de ValueError
         raise HTTPException(status_code=422, detail="conteúdo base64 inválido") from exc
     if len(conteudo) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Arquivo maior que 15 MB")

@@ -1,3 +1,4 @@
+import logging
 import os
 import secrets
 from datetime import UTC, datetime
@@ -99,6 +100,8 @@ async def exigir_chave_health(x_health_key: str | None = Header(default=None)) -
     ):
         raise HTTPException(status_code=401, detail="Chave de health check invalida")
 
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title=settings.app_name,
@@ -719,6 +722,7 @@ async def health(
     try:
         await session.execute(text("SELECT 1"))
     except Exception:
+        logger.warning("Health check: banco indisponível", exc_info=True)
         return JSONResponse(
             status_code=503,
             content={"status": "degraded", "environment": settings.app_env, "database": "error"},

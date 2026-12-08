@@ -3,6 +3,7 @@ depender de um atendente. Mesmo padrão de app/api/auth_routes.py::recuperar_sen
 -- token opaco, hash em repouso, expira, resposta sempre genérica (não revela
 se o e-mail existe na base)."""
 
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -23,6 +24,8 @@ from app.retencao import motivos_bloqueio_lead, prazo_retencao_vigente
 from app.settings import get_settings
 from app.storage import delete_object
 from app.tenancy import OrganizacaoPublicaDep
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["privacidade"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -96,7 +99,7 @@ async def solicitar_exclusao(
             try:
                 await enviar_confirmacao_exclusao(email, token, organizacao_nome=nome_escritorio)
             except Exception:
-                pass
+                logger.exception("Falha ao enviar e-mail de confirmação de exclusão de dados")
         elif settings.app_env.lower() != "production":
             return {**RESPOSTA_GENERICA, "token_teste_local": token}
     return RESPOSTA_GENERICA

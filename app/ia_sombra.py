@@ -19,6 +19,7 @@ Ollama independentemente do provider escolhido acima.
 """
 
 import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -45,6 +46,8 @@ from app.models import (
 )
 from app.queueing import enfileirar
 from app.settings import Settings, get_settings
+
+logger = logging.getLogger(__name__)
 
 MAXIMO_LEADS_POR_EXECUCAO = 20
 TAMANHO_MAXIMO_CORPO_RESPOSTA = 500
@@ -414,6 +417,7 @@ async def indexar_embeddings_leads_pendentes(
         try:
             await indexar_lead_para_rag(session, lead, gerar_embedding=gerar_embedding)
         except Exception:  # noqa: BLE001 -- job de manutenção não pode quebrar por falha do modelo
+            logger.warning("Falha ao indexar o lead %s para o RAG", lead.id, exc_info=True)
             continue
         indexados += 1
     return indexados

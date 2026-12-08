@@ -9,7 +9,7 @@ function escapeHtml(value) {
   return element.innerHTML;
 }
 
-const state = { itens: [], apenasPendentes: true };
+const state = { itens: [], apenasNaoLidas: true };
 const list = document.querySelector("#notif-page-list");
 const message = document.querySelector("#notif-page-message");
 const filtroTodas = document.querySelector("#notif-filter-todas");
@@ -27,40 +27,46 @@ function linha(item) {
   const fonte = FONTE_LABELS[item.fonte] || "Sistema";
   const acaoLabel = item.lida ? "Marcar como não lida" : "Marcar como lida";
   const acaoAlvo = item.lida ? "nao-lida" : "lida";
-  return `<li class="${item.lida ? "notif-lida" : ""}">
+  const sistema = item.fonte === "sistema";
+  const status = sistema && item.resolvida ? " · Resolvido" : `${item.lida ? " · Lida" : ""}${sistema ? " · Em aberto" : ""}`;
+  const podeMarcar = item.pode_alterar_leitura !== false && !item.resolvida && !(item.fonte === "mensagem_portal" && item.lida);
+  const podeResolver = sistema && item.pode_resolver === true && !item.resolvida;
+  return `<li class="${item.lida && (!sistema || item.resolvida) ? "notif-lida" : ""}">
     <a href="${item.url || "#"}" data-nav="1">
       <span class="notif-dot sev-${sev}" aria-hidden="true"></span>
       <div>
         <strong>${escapeHtml(item.titulo)}</strong>
         <p>${escapeHtml(item.mensagem)}</p>
-        <small>${fonte} · ${formatDate(item.criado_em)}${item.lida ? " · Lida" : ""}</small>
+        <small>${fonte} · ${formatDate(item.criado_em)}${status}</small>
       </div>
     </a>
-    ${item.fonte === "mensagem_portal" && item.lida ? "" : `<button type="button" class="secondary-button notif-toggle" data-fonte="${item.fonte}" data-id="${item.id}" data-alvo="${acaoAlvo}">${acaoLabel}</button>`}
+    ${podeMarcar || podeResolver ? `<div class="notif-item-actions">
+      ${podeMarcar ? `<button type="button" class="secondary-button notif-toggle" data-fonte="${item.fonte}" data-id="${item.id}" data-alvo="${acaoAlvo}">${acaoLabel}</button>` : ""}
+      ${podeResolver ? `<button type="button" class="secondary-button notif-resolver" data-id="${item.id}">Resolver alerta</button>` : ""}
+    </div>` : ""}
   </li>`;
 }
 
 function render() {
   list.innerHTML = state.itens.length
     ? state.itens.map(linha).join("")
-    : `<li class="notif-empty">${state.apenasPendentes ? "Nenhuma notificação pendente. 🎉" : "Nenhuma notificação encontrada."}</li>`;
+    : `<li class="notif-empty">${state.apenasNaoLidas ? "Nenhuma notificação não lida." : "Nenhuma notificação encontrada."}</li>`;
 }
 
 async function carregar() {
   message.textContent = "Carregando notificações…";
   message.className = "status-message loading";
   try {
-    const resposta = await fetch(`/v1/admin/notificacoes?todas=${!state.apenasPendentes}&limite=200`);
+    const resposta = await fetch(`/v1/admin/notificacoes?todas=${!state.apenasNaoLidas}&limite=200`);
     if (!resposta.ok) throw new Error("Falha ao carregar notificações");
     const dados = await resposta.json();
     state.itens = dados.itens;
     render();
     if (dados.total_itens === 0) {
-      message.textContent = state.apenasPendentes ? "Nenhuma notificação pendente. 🎉" : "Nenhuma notificação encontrada.";
-    } else if (state.apenasPendentes) {
-      message.textContent = `${dados.total} notificaç${dados.total === 1 ? "ão" : "ões"} pendente(s).`;
+      message.textContent = state.apenasNaoLidas ? "Nenhuma notificação não lida." : "Nenhuma notificação encontrada.";
     } else {
-      message.textContent = `${dados.total_itens} notificaç${dados.total_itens === 1 ? "ão" : "ões"} no total, ${dados.total} pendente(s).`;
+      const naoLidas = dados.total === 1 ? "1 notificação não lida" : `${dados.total} notificações não lidas`;
+      message.textContent = state.apenasNaoLidas ? `${naoLidas}.` : `${dados.total_itens} na lista · ${naoLidas}.`;
     }
     message.className = "status-message success";
   } catch (erro) {
@@ -70,10 +76,10 @@ async function carregar() {
 }
 
 let acaoPendente = false;
-async function alterarNotificacoes(url) {
+async function alterarNotificacoes(url, confirmacao = "") {
   if (acaoPendente) return;
   acaoPendente = true;
-  const controles = [...document.querySelectorAll('.notif-toggle, #notif-marcar-todas-lidas, #notif-marcar-todas-nao-lidas, #notif-filter-todas')]
+  const controles = [...document.querySelectorAll('.notif-toggle, .notif-resolver, #notif-marcar-todas-lidas, #notif-marcar-todas-nao-lidas, #notif-filter-todas')]
     .map(elemento => ({ elemento, disabled: elemento.disabled }));
   controles.forEach(({ elemento }) => { elemento.disabled = true; });
   message.textContent = "Atualizando notificações…";
@@ -84,7 +90,10 @@ async function alterarNotificacoes(url) {
       const dados = await resposta.json().catch(() => ({}));
       throw new Error(typeof dados.detail === "string" ? dados.detail : "Não foi possível atualizar as notificações.");
     }
-    await carregar();
+    await Promise.all([carregar(), window.ZRAlertasOperacionais?.atualizar()]);
+    if (confirmacao && message.classList.contains("success")) {
+      message.textContent = `${confirmacao} ${message.textContent}`;
+    }
   } catch (erro) {
     message.textContent = erro.message || "Não foi possível atualizar as notificações.";
     message.className = "status-message error";
@@ -95,6 +104,13 @@ async function alterarNotificacoes(url) {
 }
 
 list.addEventListener("click", async (event) => {
+  const resolver = event.target.closest(".notif-resolver");
+  if (resolver) {
+    if (!acaoPendente && window.confirm("O problema já foi resolvido? Isso encerra o alerta para toda a equipe.")) {
+      await alterarNotificacoes(`/v1/admin/notificacoes/sistema/${encodeURIComponent(resolver.dataset.id)}/resolver`, "Alerta resolvido.");
+    }
+    return;
+  }
   const botao = event.target.closest(".notif-toggle");
   if (botao) {
     event.preventDefault();
@@ -109,7 +125,7 @@ list.addEventListener("click", async (event) => {
 });
 
 filtroTodas.addEventListener("change", () => {
-  state.apenasPendentes = !filtroTodas.checked;
+  state.apenasNaoLidas = !filtroTodas.checked;
   carregar();
 });
 

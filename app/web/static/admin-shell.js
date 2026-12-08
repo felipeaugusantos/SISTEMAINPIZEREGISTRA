@@ -735,143 +735,144 @@ function consultarSessaoAdmin() {
 document.querySelector("#admin-retry-session").addEventListener("click", consultarSessaoAdmin);
 consultarSessaoAdmin();
 // Contador de não lidas do sino do cabeçalho (mesmo endpoint de rotinas usado no painel).
-async function carregarContadorNotificacoes() {
-  const resposta = await originalFetch("/v1/admin/notificacoes/rotinas").catch(() => null);
-  if (!resposta || !resposta.ok) return;
-  const dados = await resposta.json().catch(() => null);
-  const total = Number(dados?.total || 0);
-  const badge = document.querySelector("#notifications-count");
-  if (!badge) return;
-  badge.hidden = total <= 0;
-  badge.textContent = total > 99 ? "99+" : String(total);
-  document.querySelector("#btn-notifications")?.setAttribute("aria-label", total > 0 ? `Notificações (${total} pendentes)` : "Notificações");
+let consultaAlertasOperacionais = null;
+function carregarContadorNotificacoes() {
+  // A Visão geral e o cabeçalho compartilham a consulta enquanto está em andamento.
+  if (!consultaAlertasOperacionais) {
+    consultaAlertasOperacionais = (async () => {
+      const resposta = await originalFetch("/v1/admin/notificacoes/rotinas");
+      if (!resposta.ok) return null;
+      const dados = await resposta.json();
+      const total = dados?.total;
+      if (!Number.isSafeInteger(total) || total < 0) return null;
+      const badge = document.querySelector("#notifications-count");
+      if (badge) {
+        badge.hidden = total === 0;
+        badge.textContent = total > 99 ? "99+" : String(total);
+        document.querySelector("#btn-notifications")?.setAttribute("aria-label", total ? `Notificações (${total} pendentes)` : "Notificações");
+      }
+      return dados;
+    })().catch(() => null).finally(() => { consultaAlertasOperacionais = null; });
+  }
+  return consultaAlertasOperacionais;
 }
+
+window.ZRAlertasOperacionais = {
+  carregar: carregarContadorNotificacoes,
+  async atualizar() {
+    // Uma consulta iniciada antes da ação pode conter a contagem anterior.
+    await consultaAlertasOperacionais;
+    return carregarContadorNotificacoes();
+  },
+};
 document.querySelector("#admin-logout").addEventListener("click", async () => {
   await fetch("/v1/auth/logout", { method: "POST" }); location.href = "/login";
 });
 
-// Fase 3 da central de atualizações (continuação da Fase 2,
-// app.api.atualizacoes): faixa não-bloqueante no topo de toda tela admin
-// avisando de atualizações pendentes de leitura, com destaque para
-// críticas -- reaproveita os endpoints da Fase 2 (a Fase 2 já tinha a
-// página /admin/atualizacoes, só faltava o aviso proativo). Correção
-// crítica nunca tem botão de adiar (leitura_obrigatoria=true e
-// pode_adiar=false vêm calculados assim pelo backend); nunca é modal.
+// O histórico fica na Central. Fora dela, mostramos a crítica mais recente
+// ou uma única versão de rotina publicada nos últimos sete dias.
 async function carregarAtualizacoesPendentes() {
-  // R11: falha de rede na leitura do banner não pode virar rejeição não
-  // tratada -- o aviso é complementar, então falha silenciosa aqui é ok.
-  const resposta = await originalFetch("/v1/admin/atualizacoes").catch(() => null);
-  if (!resposta || !resposta.ok) return;
-  const dados = await resposta.json();
-  const agora = new Date();
-  const pendentes = dados.novidades.filter((item) => {
-    if (item.estado.confirmada_em) return false;
-    if (item.estado.adiada_ate && new Date(item.estado.adiada_ate) > agora) return false;
-    return true;
+  if (document.body.dataset.adminSection === "updates") return;
+  const dados = await originalFetch("/v1/admin/atualizacoes")
+    .then(resposta => resposta.ok ? resposta.json() : null)
+    .catch(() => null);
+  if (!Array.isArray(dados?.novidades)) return;
+  const pendentes = dados.novidades
+    .filter(item => item && !item.estado?.confirmada_em)
+    .sort((a, b) => (Date.parse(b.implantada_em) || 0) - (Date.parse(a.implantada_em) || 0) || Number(b.id) - Number(a.id));
+  const criticos = pendentes.filter(item => item.classificacao === "critica");
+  const agora = Date.now();
+  const seteDias = 7 * 24 * 60 * 60 * 1000;
+  const recente = pendentes.find(item => {
+    const publicada = Date.parse(item.implantada_em);
+    return item.classificacao !== "critica" && publicada >= agora - seteDias && publicada <= agora
+      && !(Date.parse(item.estado?.adiada_ate) > agora);
   });
-  renderAtualizacoesBanner(pendentes);
+  renderAtualizacoesBanner(criticos, recente);
 }
 
-function escapeAdminHtml(value) {
-  const element = document.createElement("span");
-  element.textContent = value ?? "";
-  return element.innerHTML;
-}
+function renderAtualizacoesBanner(criticos, recente, focar = false) {
+  const anterior = document.querySelector("#admin-atualizacoes-banner");
+  const principal = document.querySelector(".admin-main") || document.body;
+  const [item, ...restantes] = criticos;
+  if (!item && !recente) {
+    anterior?.remove();
+    if (focar) {
+      const titulo = principal.querySelector("h1") || principal;
+      if (!titulo.hasAttribute("tabindex")) {
+        titulo.tabIndex = -1;
+        titulo.addEventListener("blur", () => titulo.removeAttribute("tabindex"), { once: true });
+      }
+      titulo.focus({ preventScroll: true });
+    }
+    return;
+  }
 
-// R03 (plano de correções 17/11/2026): nas rotas do Centro de Operações o
-// histórico de versões sai do caminho da operação -- resumo compacto com
-// link para a central; só avisos críticos abrem expandidos. Expandir ou
-// recolher o resumo não grava leitura; confirmação e adiamento seguem os
-// mesmos contratos. As demais áreas admin mantêm a apresentação anterior.
-const CENTRO_COMPACTO_SECTIONS = new Set(["leads", "consulta"]);
-
-function renderAtualizacoesBanner(itens) {
-  document.querySelector("#admin-atualizacoes-banner")?.remove();
-  if (!itens.length) return;
-  const avisoItem = (item) => `
-    <article class="admin-aviso-item ${item.classificacao === "critica" ? "is-critico" : ""}" data-atualizacao-id="${item.id}">
-      <div>
-        <strong>${item.classificacao === "critica" ? "Atualização crítica" : "Nova versão"} · ${escapeAdminHtml(item.versao)}</strong>
-        <span>${escapeAdminHtml(item.titulo)}</span>
-      </div>
-      <p>${escapeAdminHtml(item.impacto_usuario)}</p>
-      <div class="admin-aviso-acoes">
-        <button type="button" class="${item.leitura_obrigatoria ? "primary-button" : "secondary-button"}" data-confirmar-atualizacao="${item.id}">${item.leitura_obrigatoria ? "Confirmar leitura" : "Dispensar"}</button>
-        ${item.pode_adiar ? `<button type="button" class="secondary-button" data-adiar-atualizacao="${item.id}">Lembrar em 7 dias</button>` : ""}
-        <a class="secondary-button" href="/admin/atualizacoes">Ver central de atualizações</a>
-      </div>
-    </article>`;
-  const compacto = CENTRO_COMPACTO_SECTIONS.has(document.body?.dataset.adminSection || "");
-  const criticos = itens.filter(item => item.classificacao === "critica");
-  const comuns = itens.filter(item => item.classificacao !== "critica");
-  const banner = document.createElement("div");
+  const banner = anterior || document.createElement("section");
   banner.id = "admin-atualizacoes-banner";
   banner.className = "admin-avisos-banner";
-  banner.innerHTML = compacto
-    ? `<p class="admin-avisos-resumo">${itens.length} aviso${itens.length === 1 ? "" : "s"} da plataforma${criticos.length ? ` (${criticos.length} crítico${criticos.length === 1 ? "" : "s"})` : ""} · <a href="/admin/atualizacoes">Abrir central de atualizações</a>${comuns.length ? ` <button type="button" class="secondary-button" data-toggle-avisos aria-expanded="false">Ver avisos (${comuns.length})</button>` : ""}</p>${criticos.map(avisoItem).join("")}${comuns.length ? `<div class="admin-avisos-extra" hidden>${comuns.map(avisoItem).join("")}</div>` : ""}`
-    : itens.map(avisoItem).join("");
-  // Prepend dentro de .admin-main (nunca document.body): o sidebar é
-  // position:fixed e todo o conteúdo já tem margin-left pra não ficar por
-  // baixo dele -- um banner solto no body ficava com metade do texto
-  // escondida atrás do sidebar (achado do usuário, captura de tela).
-  (document.querySelector(".admin-main") || document.body).prepend(banner);
-  banner.querySelector("[data-toggle-avisos]")?.addEventListener("click", event => {
-    const botao = event.currentTarget;
-    const extra = banner.querySelector(".admin-avisos-extra");
-    const expanded = botao.getAttribute("aria-expanded") === "true";
-    botao.setAttribute("aria-expanded", String(!expanded));
-    botao.textContent = expanded ? `Ver avisos (${comuns.length})` : "Ocultar avisos";
-    extra.hidden = expanded;
-  });
-  // R11: dispensar/confirmar falhava em silêncio e deixava o botão
-  // desabilitado para sempre em rejeição de rede; agora toda falha reativa
-  // o botão e mostra mensagem acionável junto ao aviso (sem roubar o foco).
-  const erroBanner = document.createElement("p");
-  erroBanner.className = "admin-avisos-erro status-message error";
-  erroBanner.setAttribute("role", "status");
-  erroBanner.hidden = true;
-  banner.appendChild(erroBanner);
-  const mostrarErro = (texto) => { erroBanner.textContent = texto; erroBanner.hidden = false; };
-  banner.querySelectorAll("[data-confirmar-atualizacao]").forEach((botao) => {
-    botao.addEventListener("click", async () => {
-      botao.disabled = true;
-      erroBanner.hidden = true;
-      try {
-        const resposta = await fetch(`/v1/admin/atualizacoes/${botao.dataset.confirmarAtualizacao}/confirmar-leitura`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ confirmar: true }),
-        });
-        if (resposta.ok) banner.querySelector(`[data-atualizacao-id="${botao.dataset.confirmarAtualizacao}"]`)?.remove();
-        else mostrarErro(resposta.status === 401 ? "Sua sessão expirou. Entre novamente e repita a confirmação." : "Não foi possível registrar a leitura agora. Tente novamente.");
-      } catch {
-        mostrarErro("Sem conexão com o servidor. Verifique sua internet e tente novamente.");
-      } finally {
-        botao.disabled = false;
+  banner.setAttribute("aria-labelledby", "admin-aviso-titulo");
+  if (!item) {
+    banner.innerHTML = `
+      <div class="admin-aviso-recente">
+        <p id="admin-aviso-titulo" tabindex="-1"></p>
+        <a href="/admin/atualizacoes">Ver Central de Atualizações</a>
+      </div>`;
+    const titulo = banner.querySelector("#admin-aviso-titulo");
+    titulo.textContent = ["Nova atualização na plataforma", recente.versao].filter(Boolean).join(" · ");
+    if (!anterior) principal.prepend(banner);
+    if (focar) titulo.focus({ preventScroll: true });
+    return;
+  }
+  banner.innerHTML = `
+    <article class="admin-aviso-item is-critico" data-atualizacao-id="">
+      <div class="admin-aviso-conteudo">
+        <h2 id="admin-aviso-titulo" tabindex="-1"></h2>
+        <p class="admin-aviso-impacto"></p>
+      </div>
+      <div class="admin-aviso-acoes">
+        <button type="button" class="secondary-button" data-confirmar-atualizacao="">Confirmar leitura</button>
+        <a href="/admin/atualizacoes">Ver Central de Atualizações</a>
+      </div>
+      <p class="admin-avisos-resumo"></p>
+      <p class="admin-avisos-erro" role="status"></p>
+    </article>`;
+  if (!anterior) principal.prepend(banner);
+  const titulo = banner.querySelector("#admin-aviso-titulo");
+  titulo.textContent = ["Atualização crítica", item.versao, item.titulo].filter(Boolean).join(" · ");
+  banner.querySelector(".admin-aviso-impacto").textContent = item.impacto_usuario || "";
+  banner.querySelector(".admin-avisos-resumo").textContent = criticos.length === 1
+    ? "1 aviso crítico pendente"
+    : `${criticos.length} avisos críticos pendentes`;
+  banner.querySelector("[data-atualizacao-id]").dataset.atualizacaoId = item.id;
+  const botao = banner.querySelector("[data-confirmar-atualizacao]");
+  botao.dataset.confirmarAtualizacao = item.id;
+  const erroBanner = banner.querySelector(".admin-avisos-erro");
+
+  botao.addEventListener("click", async () => {
+    if (botao.disabled) return;
+    botao.disabled = true;
+    erroBanner.textContent = "";
+    try {
+      const resposta = await fetch(`/v1/admin/atualizacoes/${encodeURIComponent(item.id)}/confirmar-leitura`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmar: true }),
+      });
+      if (resposta.ok) {
+        renderAtualizacoesBanner(restantes, recente, true);
+        return;
       }
-      if (!banner.querySelector(".admin-aviso-item")) banner.remove();
-    });
+      erroBanner.textContent = resposta.status === 401
+        ? "Sua sessão expirou. Entre novamente e repita a confirmação."
+        : "Não foi possível registrar a leitura agora. Tente novamente.";
+    } catch {
+      erroBanner.textContent = "Sem conexão com o servidor. Verifique sua internet e tente novamente.";
+    } finally {
+      botao.disabled = false;
+    }
   });
-  banner.querySelectorAll("[data-adiar-atualizacao]").forEach((botao) => {
-    botao.addEventListener("click", async () => {
-      botao.disabled = true;
-      erroBanner.hidden = true;
-      try {
-        const resposta = await fetch(`/v1/admin/atualizacoes/${botao.dataset.adiarAtualizacao}/adiar`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ dias: 7 }),
-        });
-        if (resposta.ok) banner.querySelector(`[data-atualizacao-id="${botao.dataset.adiarAtualizacao}"]`)?.remove();
-        else mostrarErro(resposta.status === 401 ? "Sua sessão expirou. Entre novamente e repita o adiamento." : "Não foi possível adiar o aviso agora. Tente novamente.");
-      } catch {
-        mostrarErro("Sem conexão com o servidor. Verifique sua internet e tente novamente.");
-      } finally {
-        botao.disabled = false;
-      }
-      if (!banner.querySelector(".admin-aviso-item")) banner.remove();
-    });
-  });
+  if (focar) titulo.focus({ preventScroll: true });
 }
 
 carregarAtualizacoesPendentes();

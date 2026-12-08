@@ -5,9 +5,13 @@
 // e animações/fontes externas são neutralizadas para o resultado ser estável.
 //
 // As imagens de referência ficam em z-visual-regression.spec.js-snapshots/ e
-// valem só para Linux (a CI e o container usam Linux). Para atualizá-las depois
-// de uma mudança visual intencional:
-//   npx playwright test z-visual-regression --update-snapshots
+// foram geradas pelo próprio runner da CI (Linux, sem a fonte Inter instalada,
+// então o texto usa a fonte reserva do sistema). Rodar localmente em outra
+// máquina produz renderização diferente e falha: nesse caso, use a CI como
+// referência. Para atualizar depois de uma mudança visual intencional, baixe o
+// artefato "playwright-report" da execução que falhou, copie os arquivos
+// test-results/e2e/**/<nome>-actual.png para <nome>-chromium-linux.png nesta
+// pasta de snapshots e faça o commit.
 const { test, expect } = require("@playwright/test");
 const { ORIGEM, PUBLICAS, ADMIN, preparar } = require("./helpers/hermetico");
 

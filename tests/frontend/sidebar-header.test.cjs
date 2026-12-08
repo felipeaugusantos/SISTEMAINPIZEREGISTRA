@@ -5,6 +5,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const web = path.resolve(__dirname, '../../app/web');
 const screens = { '/admin': 'admin.html', '/admin/atualizacoes': 'admin-atualizacoes.html', '/admin/relatorios': 'admin-relatorios.html', '/admin/pesquisas': 'admin-leads.html', '/admin/prospeccao': 'admin-prospeccao.html', '/admin/consulta': 'admin-consulta.html', '/admin/aprendizado': 'admin-aprendizado.html' };
+const themeScreens = { '/admin/crm': 'admin-crm.html', '/admin/financeiro': 'admin-financeiro.html' };
 async function fixture(page, user = { nome: 'Equipe de teste', perfil: 'administrador', permissoes: [] }, onNotifications = () => {}) {
   await page.route('**/*', async route => {
     const p = new URL(route.request().url()).pathname;
@@ -12,7 +13,7 @@ async function fixture(page, user = { nome: 'Equipe de teste', perfil: 'administ
     if (p === '/v1/auth/me') return route.fulfill({ json: user });
     if (p === '/v1/admin/notificacoes/rotinas') { onNotifications(); return route.fulfill({ json: { total: 3 } }); }
     if (p.startsWith('/v1/')) return route.fulfill({ json: { novidades: [] } });
-    const file = screens[p];
+    const file = screens[p] || themeScreens[p];
     if (!file) return route.fulfill({ status: 404, body: '' });
     const html = fs.readFileSync(path.join(web, file), 'utf8').replace(/<script\b[^>]*src="(?!\/static\/admin-shell\.js)[^"]*"[^>]*><\/script>/g, '');
     return route.fulfill({ contentType: 'text/html', body: html });
@@ -105,6 +106,52 @@ test('CRM segue crm.view no menu e na busca; perfil não mostra link de API desa
       await page.locator('#btn-user-profile').click();
       assert.equal(await page.locator('#zr-profile-menu a[href="/docs"]').count(), 0);
       await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
+test('modo do painel acompanha navegação, recarga e abas no desktop e celular', async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const width of [1440, 320]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      const page = await context.newPage();
+      await fixture(page);
+      const base = 'http://sidebar.test';
+      await page.goto(base + '/admin');
+      const escuro = page.getByRole('button', { name: 'Mudar para o modo escuro' });
+      await escuro.focus();
+      await page.keyboard.press('Enter');
+      const claro = page.getByRole('button', { name: 'Mudar para o modo claro' });
+      await claro.waitFor();
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === 'dark');
+      assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(0, 46, 19)');
+      assert.equal(await page.locator('.zr-logo').getAttribute('src'), '/static/assets/ze-registra-logo-tema-escuro.png');
+      assert.equal(await page.locator('.zr-logo').evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }), true);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.locator('#btn-global-search').click();
+      await page.locator('#zr-search-input').fill('Financeiro');
+      await page.locator('#zr-search-results').getByRole('link', { name: 'Financeiro', exact: true }).click();
+      await page.waitForURL(base + '/admin/financeiro');
+      await claro.waitFor();
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === 'dark');
+      await page.locator('.finance-card').first().waitFor();
+      assert.equal(await page.locator('.finance-card').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(10, 68, 35)');
+
+      const outra = await context.newPage();
+      await fixture(outra);
+      await outra.goto(base + '/admin/crm');
+      await outra.getByRole('button', { name: 'Mudar para o modo claro' }).waitFor();
+      await outra.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === 'dark');
+      assert.equal(await outra.locator('.crm-card').first().evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(10, 68, 35)');
+
+      await claro.click();
+      await outra.getByRole('button', { name: 'Mudar para o modo escuro' }).waitFor();
+      await page.reload();
+      await escuro.waitFor();
+      assert.equal(await page.locator('.zr-logo').getAttribute('src'), LOGO);
+      assert.equal(await page.evaluate(() => localStorage.getItem('zr-panel-theme')), 'light');
+      await context.close();
     }
   } finally { await browser.close(); }
 });

@@ -123,7 +123,12 @@ function aplicarMarcaDoEscritorio(marca, organizacaoSlug) {
       img.alt = marca.nome;
       // Logo externa indisponível: volta ao personagem padrão em vez de
       // deixar o ícone de imagem quebrada (revisão do Codex no PR #153).
-      img.addEventListener("error", () => { img.src = padrao; img.alt = ""; }, { once: true });
+      img.addEventListener("error", () => {
+        img.src = img.classList.contains("zr-logo")
+          ? (document.documentElement.classList.contains("zr-admin-dark") ? ADMIN_DARK_LOGO_URL : ADMIN_LOGO_URL)
+          : padrao;
+        img.alt = "";
+      }, { once: true });
       img.src = marca.logo_url;
     });
   }
@@ -138,6 +143,18 @@ function aplicarMarcaDoEscritorio(marca, organizacaoSlug) {
 }
 
 const ADMIN_LOGO_URL = "/static/assets/ze-registra-logo-tema-claro.png";
+const ADMIN_DARK_LOGO_URL = "/static/assets/ze-registra-logo-tema-escuro.png";
+const ADMIN_THEME_KEY = "zr-panel-theme";
+function lerTemaAdmin() {
+  try {
+    for (const chave of [ADMIN_THEME_KEY, "zr-theme"]) {
+      const tema = localStorage.getItem(chave);
+      if (tema === "light" || tema === "dark") return tema;
+    }
+  } catch { /* A preferência continua disponível nesta página sem armazenamento. */ }
+  return "light";
+}
+
 const ADMIN_DEPARTAMENTOS = ["comercial", "finance", "juridico", "production", "configuracao"];
 
 // Barra superior em 2 níveis (padrão do Centro de Operações): nível 1 com marca,
@@ -183,6 +200,7 @@ function createAdminShell() {
           <span class="zr-search-placeholder">Buscar ferramenta...</span>
           <kbd class="zr-kbd">Ctrl K</kbd>
         </button>
+        <button type="button" class="zr-icon-btn zr-theme-toggle" id="btn-admin-theme" aria-label="Mudar para o modo escuro"></button>
         <div class="zr-notifications-wrapper" hidden>
           <a class="zr-icon-btn" id="btn-notifications" href="/admin/notificacoes" aria-label="Notificações">
             ${iconeSvg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>', 18)}
@@ -209,6 +227,33 @@ function createAdminShell() {
       <ul class="zr-dept-list" id="dept-nav-list">${deptItems}</ul>
     </nav>
   `;
+
+  // A mesma preferência de painel e os ícones do site da Zé Registra.
+  const temaBotao = header.querySelector("#btn-admin-theme");
+  const logo = header.querySelector(".zr-logo");
+  const sol = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>';
+  const lua = '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.619.46.402.801a6.5 6.5 0 0 0 8.27 8.27c.342-.217.823-.004.8.401"/>';
+  function mostrarTema(tema) {
+    const escuro = tema === "dark";
+    document.documentElement.classList.toggle("zr-admin-dark", escuro);
+    const destino = escuro ? "claro" : "escuro";
+    temaBotao.setAttribute("aria-label", `Mudar para o modo ${destino}`);
+    temaBotao.title = `Modo ${destino}`;
+    temaBotao.innerHTML = iconeSvg(escuro ? lua : sol, 18);
+    const arte = logo.getAttribute("src");
+    if (arte === ADMIN_LOGO_URL || arte === ADMIN_DARK_LOGO_URL) {
+      logo.src = escuro ? ADMIN_DARK_LOGO_URL : ADMIN_LOGO_URL;
+    }
+  }
+  mostrarTema(lerTemaAdmin());
+  temaBotao.addEventListener("click", () => {
+    const tema = document.documentElement.classList.contains("zr-admin-dark") ? "light" : "dark";
+    mostrarTema(tema);
+    try { localStorage.setItem(ADMIN_THEME_KEY, tema); } catch { /* Tema aplicado nesta página. */ }
+  });
+  window.addEventListener("storage", event => {
+    if (event.key === ADMIN_THEME_KEY || event.key === "zr-theme" || event.key === null) mostrarTema(lerTemaAdmin());
+  });
 
   const searchDialog = document.createElement("dialog");
   searchDialog.className = "zr-search-dialog";
@@ -328,6 +373,10 @@ function createAdminShell() {
   document.body.prepend(header);
 }
 
+const adminThemeSheet = document.createElement("link");
+adminThemeSheet.rel = "stylesheet";
+adminThemeSheet.href = "/static/admin-theme.css?v=1";
+document.head.appendChild(adminThemeSheet);
 createAdminShell();
 
 // Assistente (IA) -- widget flutuante global (achado do usuário,

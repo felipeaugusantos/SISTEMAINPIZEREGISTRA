@@ -1,0 +1,146 @@
+/* Tema do painel Zé Registra. Não altera o portal, login ou páginas públicas. */
+.zr-theme-toggle.zr-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.zr-theme-toggle:hover { background: var(--zr-mint); }
+@media (max-width: 370px) {
+  .zr-topbar { padding-inline: 10px; }
+  .zr-topbar-actions { gap: 5px; }
+  .zr-brand { gap: 6px; }
+  .zr-logo { max-width: 104px; }
+}
+
+html.zr-admin-dark { color-scheme: dark; }
+.zr-admin-dark .admin-body {
+  --background: #002e13;
+  --paper: var(--background);
+  --surface: #013a1b;
+  --card: #0a4423;
+  --surface-elevated: #12512c;
+  --foreground: #e8f1eb;
+  --ink: var(--foreground);
+  --ink-soft: #a9c0b2;
+  --muted: #9fb8aa;
+  --line: #517461;
+  --border: var(--line);
+  --input: var(--line);
+  --forest: #2fda7c;
+  --forest-dark: #00d15c;
+  --mint: var(--surface-elevated);
+  --ring: #00d15c;
+  --zr-forest: var(--foreground);
+  --zr-text2: var(--ink-soft);
+  --zr-sage: var(--ink-soft);
+  --zr-green: var(--forest);
+  --zr-green-dark: var(--forest-dark);
+  --zr-mint: var(--mint);
+  --zr-smoke: var(--surface);
+  --zr-line: var(--line);
+  --zr-info: #9ac9ff;
+  --brand-deep: var(--forest-dark);
+  --brand-green-deep: var(--forest-dark);
+  --brand-green: var(--forest);
+  --brand-smoke: var(--surface);
+  --brand-smoke-2: var(--line);
+  --brand-mint: var(--mint);
+  --focus-ring: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.zr-admin-dark .admin-body :is(.zr-header, .zr-dept-menu, .zr-profile-menu, .zr-search-dialog, dialog,
+  .overview-section, .crm-card, .finance-card, .rpi-query-card, .rpi-results-card, .admin-filters,
+  .leads-table-shell, .table-wrap, .data-table-wrap, .finance-table-wrap, .portfolio-table-wrap,
+  .notif-panel, .assistente-widget-panel, .calculadora-widget-panel) {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(.zr-mobile-toggle, .zr-icon-btn, .zr-profile-btn, .zr-search-trigger,
+  .secondary-button, .zr-btn--secondary, button.dialog-close, .view-switch button,
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  background: var(--surface);
+  color: var(--foreground);
+  border-color: var(--line);
+}
+.zr-admin-dark .admin-body :is(.zr-icon-btn, .zr-profile-btn, .zr-mobile-toggle, .secondary-button):hover {
+  background: var(--surface-elevated);
+}
+.zr-admin-dark .admin-body :is(.zr-header, .zr-search-dialog) :focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.zr-admin-dark .admin-body :is(.zr-kbd, th, .observability-detail-grid article) {
+  background: var(--surface-elevated);
+  color: var(--foreground);
+  border-color: var(--line);
+}
+.zr-admin-dark .admin-body :is(.admin-heading, .admin-overview-hero, .crm-hero, .portfolio-hero, .finance-hero, .rpi-query-hero) {
+  background: var(--surface);
+  color: var(--foreground);
+  border-color: var(--line);
+}
+.zr-admin-dark .admin-body :is(.admin-heading, .admin-overview-hero, .crm-hero, .portfolio-hero, .finance-hero, .rpi-query-hero) :is(h1, h2, p:not(.eyebrow)) {
+  color: var(--foreground);
+}
+.zr-admin-dark body[data-admin-section="overview"] :is(.overview-primary-metrics article,
+  .priority-card, .funil-tile, .overview-module-grid, .overview-module-grid a) {
+  background: var(--card);
+  color: var(--foreground);
+}
+.zr-admin-dark body[data-admin-section="overview"] :is(.priority-card:hover, .overview-module-grid a:hover) {
+  background: var(--surface-elevated);
+}
+.zr-admin-dark .admin-body .zr-avatar {
+  background: var(--surface-elevated);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(.primary-button, .primary-button:hover:not(:disabled)) {
+  color: var(--background);
+}
+.zr-admin-dark .admin-body :is(.crm-metrics article, .crm-entry article, .finance-tabs,
+  .finance-metrics article, .finance-executive > article, .finance-quick-links a,
+  .payment-method-card, .report-card, .update-card, .observability-service) {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(.crm-entry article > header, .crm-channel, .crm-empty,
+  .finance-tabs button:not(.active), .finance-tabs a:not(.active), .history-entry, .edit-entry,
+  .mini-button:not(.pay), .company-search-results) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(.reports-notice, .installment.overdue, .agenda-grid > div.overdue) {
+  background: #493915;
+  color: #ffe1a3;
+  border-color: #9a7832;
+}
+.zr-admin-dark .admin-body .finance-tabs :is(a, button).active {
+  color: var(--background);
+}
+.zr-admin-dark .admin-body :is(.finance-metrics article.danger strong, .projected-balance.negative, .margem-neg) {
+  color: #ffb3a9;
+}
+.zr-admin-dark .admin-body :is(.projected-balance.positive, .margem-pos) {
+  color: var(--forest);
+}
+.zr-admin-dark .admin-body :is(.status-message.loading, .status-message:not(.error, .success, .warning)) {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(.admin-overview-hero, .overview-section) {
+  background: transparent;
+}
+.zr-admin-dark .admin-body .admin-system-state {
+  background: var(--card);
+  border-color: var(--line);
+}
+.zr-admin-dark .admin-body .notif-button:is(:hover, [aria-expanded="true"]) {
+  color: var(--background);
+}

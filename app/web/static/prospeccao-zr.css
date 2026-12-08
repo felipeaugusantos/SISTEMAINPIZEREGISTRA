@@ -34,7 +34,5 @@
 [data-admin-section="prospeccao"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
 [data-admin-section="prospeccao"] input[type="checkbox"] { accent-color: var(--zr-green); }
 /* Botões */
-[data-admin-section="prospeccao"] .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
-[data-admin-section="prospeccao"] .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
 [data-admin-section="prospeccao"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 [data-admin-section="prospeccao"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

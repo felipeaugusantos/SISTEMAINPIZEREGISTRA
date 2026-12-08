@@ -23,8 +23,6 @@
 :is([data-admin-section="leads"], [data-admin-section="crm"]) :is(input, select, textarea) { border-color: var(--zr-line); }
 :is([data-admin-section="leads"], [data-admin-section="crm"]) :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
 /* Botões: neon só na ação principal */
-:is([data-admin-section="leads"], [data-admin-section="crm"]) .primary-button { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
-:is([data-admin-section="leads"], [data-admin-section="crm"]) .primary-button:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
 :is([data-admin-section="leads"], [data-admin-section="crm"]) .primary-button:disabled { background: var(--zr-smoke); border-color: var(--zr-line); color: var(--zr-sage); }
 :is([data-admin-section="leads"], [data-admin-section="crm"]) .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 :is([data-admin-section="leads"], [data-admin-section="crm"]) .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

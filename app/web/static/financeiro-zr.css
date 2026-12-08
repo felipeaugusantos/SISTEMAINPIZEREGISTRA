@@ -31,8 +31,8 @@
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea) { border-color: var(--zr-line); }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
 /* Botões */
-:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.primary-button, .mini-button.pay) { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
-:is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.primary-button, .mini-button.pay):hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .mini-button.pay { background: var(--zr-neon); border-color: var(--zr-neon); color: var(--zr-forest); font-weight: 700; box-shadow: none; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .mini-button.pay:hover:not(:disabled) { background: var(--zr-hover); border-color: var(--zr-hover); color: #fff; }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.secondary-button, .edit-entry, .mini-button:not(.pay)) { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.secondary-button, .edit-entry, .mini-button:not(.pay)):hover:not(:disabled) { background: var(--zr-mint); }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) .cancel-entry { background: #fff; color: var(--zr-danger); border-color: var(--zr-danger); }

@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const web = path.resolve(__dirname, '../../app/web');
 const templates = fs.readdirSync(web).filter(f => f.endsWith('.html') && fs.readFileSync(path.join(web, f), 'utf8').includes('/static/admin-shell.js'));
 const main = fs.readFileSync(path.join(web, '../main.py'), 'utf8');
-const routes = [...main.matchAll(/@app.get\(\s*"([^"]+)"[\s\S]*?return FileResponse\(web_dir \/ "([^"]+)"\)/g)]
+const routes = [...main.matchAll(/@app.get\(\s*"([^"]+)"[\s\S]*?return pagina_html\(web_dir \/ "([^"]+)", static_dir\)/g)]
   .filter(m => templates.includes(m[2])).map(m => [m[1].replace(/\{[^}]+\}/g, 'teste'), m[2]]);
 async function fixture(page, marca, options = {}) {
   await page.route('**/*', async route => {

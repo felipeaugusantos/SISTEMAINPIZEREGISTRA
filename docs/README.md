@@ -15,10 +15,12 @@
 | [matriz-prometido-implementado](matriz-prometido-implementado.md) | O que pode (e o que não pode) ser prometido ao cliente |
 | [rc1-checklist](rc1-checklist.md) · [release-candidate](release-candidate.md) · [fase11-release-candidate](fase11-release-candidate.md) | Gates de liberação para produção |
 | [api-versioning](api-versioning.md) | Regras de versionamento da API |
+| [Manual de uso](materiais/Manual_de_uso_Ze_Registra.docx) · [Apresentação de treinamento](materiais/Apresentacao_treinamento_Ze_Registra.pptx) | Materiais para usuários e treinamento |
 
 ## Operação e produção
 
 - [operacao-rc1](operacao-rc1.md) · [fase9-deploy-producao](fase9-deploy-producao.md) — operação e deploy
+- Scripts de operação (Windows): [`../scripts/README.md`](../scripts/README.md)
 - [operacao-recuperacao-desastre](operacao-recuperacao-desastre.md) · [rpo-rto](rpo-rto.md) — backup, restauração e metas
 - [slo-e-criterios-incidente](slo-e-criterios-incidente.md) · [fase7-observabilidade-rollback](fase7-observabilidade-rollback.md) · [fase11-observabilidade-seguranca](fase11-observabilidade-seguranca.md)
 - [incidente-perda-dados-2026-09-05](incidente-perda-dados-2026-09-05.md) — post-mortem
@@ -67,7 +69,8 @@
 [auditoria-complementar-2026-10-28](auditoria-complementar-2026-10-28.md) ·
 [auditoria-centro-operacoes-2026-11-16](auditoria-centro-operacoes-2026-11-16.md) ·
 [centro-operacoes-etapa1-2026-11-16](centro-operacoes-etapa1-2026-11-16.md) ·
-[auditoria-funcional-interface](auditoria-funcional-interface.md)
+[auditoria-funcional-interface](auditoria-funcional-interface.md) ·
+[auditoria-fase1](auditoria-fase1.md)
 
 ## Histórico por fase (projeto de evolução)
 

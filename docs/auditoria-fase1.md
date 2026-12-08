@@ -222,5 +222,5 @@ docker run ... python -m app.cli.avaliar_qualidade_busca --limite-resultados 20
 ```
 
 ### Arquivos gerados por esta auditoria
-- `work/AUDITORIA-FASE1.md` (este documento)
+- `docs/auditoria-fase1.md` (este documento)
 - Nenhuma mudança de produção, nenhum modelo promovido, nenhum dado de produção alterado.

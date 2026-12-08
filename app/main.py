@@ -125,7 +125,10 @@ if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
         trace.set_tracer_provider(_provider)
         FastAPIInstrumentor.instrument_app(app)
     except ImportError:
-        pass
+        logger.warning(
+            "OTEL_EXPORTER_OTLP_ENDPOINT definido, mas as dependências do OpenTelemetry não estão instaladas; "
+            "a exportação de traces está desativada."
+        )
 if settings.admin_force_https:
     app.add_middleware(HTTPSRedirectMiddleware)
 app.add_middleware(

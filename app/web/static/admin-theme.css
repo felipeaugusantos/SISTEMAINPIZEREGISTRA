@@ -239,3 +239,76 @@ html.zr-admin-dark { color-scheme: dark; }
 .zr-admin-dark .admin-body .dash-grade {
   stroke: var(--line);
 }
+
+/* Superfícies dos módulos que ainda usavam branco ou gradiente do modo claro. */
+.zr-admin-dark .admin-body :is(
+  .legal-hero, .prospeccao-hero, .assistente-historico, .learning-model-card,
+  .learning-review-card, .legal-intake, .legal-metrics > article, .legal-management-metrics > article,
+  .legal-process-group, .legal-governance-card, .legal-policy-card, .legal-stabilization-card,
+  .legal-main .kanban-card, .prospeccao-item, .prospeccao-duplicata-grupo,
+  .prospeccao-detalhe-bloco, .prospeccao-cache-status, .rpi-result,
+  .analysis-step, .analysis-empty, .upload-drop, .user-row, .social-identity-card,
+  .crm-cadencia, .script-atendimento-card, .ff-card
+) {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(
+  .learning-review-card header, .analysis-step-number, .legal-count, .legal-badge,
+  .legal-notification.new, .proposal-field-palette button
+) {
+  background: var(--surface-elevated);
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(
+  .zr-user-role, .analysis-empty, .analysis-step-title small,
+  .legal-hero p, .prospeccao-hero p
+) {
+  color: var(--ink-soft);
+}
+.zr-admin-dark .admin-body :is(
+  .dash-aba:hover, .dash-aba[aria-selected="true"], .analysis-step > summary:hover
+) {
+  background: var(--surface-elevated);
+  color: var(--foreground);
+}
+.zr-admin-dark .admin-body :is(
+  .analysis-step-number,
+  .legal-history strong, .legal-process-number, .proposal-field-palette button
+),
+.zr-admin-dark .admin-body .analysis-step > summary::after {
+  color: var(--zr-text-link);
+}
+/* Pares de cores explícitos: o estado precisa continuar identificável. */
+.zr-admin-dark .admin-body :is(
+  .legal-deadline.overdue, .legal-badge:is(.critical, .danger), .assistente-widget-msg-error
+) {
+  background: #4d261f;
+  color: var(--zr-text-danger);
+  border-color: #a75848;
+}
+.zr-admin-dark .admin-body :is(.legal-deadline.unconfirmed, .legal-disclaimer, .legal-stabilization-blockers, .legal-badge.warning) {
+  background: #493915;
+  color: var(--zr-text-warning);
+  border-color: #9a7832;
+}
+.zr-admin-dark .admin-body :is(.legal-badge:is(.ready, .legal-badge-ok), .checklist-chip.done) {
+  background: var(--surface-elevated);
+  color: var(--zr-text-link);
+}
+.zr-admin-dark .admin-body .legal-metrics .danger strong { color: var(--zr-text-danger); }
+.zr-admin-dark .admin-body .legal-metrics .warning strong { color: var(--zr-text-warning); }
+.zr-admin-dark .admin-body :is(.assistente-msg-user, .assistente-widget-msg-user, .prospeccao-hero .help-trigger) {
+  background: var(--forest);
+  color: var(--background);
+}
+.zr-admin-dark .admin-body .prospeccao-hero .help-trigger:hover {
+  background: var(--forest-dark);
+  color: var(--background);
+}
+.zr-admin-dark .admin-body :is(.assistente-msg-model, .assistente-widget-msg-model) {
+  background: var(--surface-elevated);
+  color: var(--foreground);
+}

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Chamados de suporte — Zé Registra</title>
+  <link rel="stylesheet" href="/static/styles.css?v=67">
+  <link rel="stylesheet" href="/static/admin-chamados.css?v=1">
+  <script src="/static/admin-shell.js?v=56" defer></script>
+  <script src="/static/admin-chamados.js?v=1" defer></script>
+</head>
+<body class="admin-body" data-admin-section="chamados">
+  <main class="admin-main chamados-main">
+    <section class="chamados-hero">
+      <div>
+        <p class="eyebrow">ATENDIMENTO AO CLIENTE</p>
+        <h1>Chamados de suporte</h1>
+        <p>Acompanhe as solicitações abertas pelos clientes no portal, com prazo de primeira resposta por prioridade.</p>
+      </div>
+      <button id="novo-chamado" class="primary-button" type="button">Novo chamado</button>
+    </section>
+    <div id="chamados-mensagem" class="status-message" role="status" aria-live="polite" hidden></div>
+    <section id="chamados-indicadores" class="chamados-indicadores" aria-label="Indicadores"></section>
+    <section class="chamados-card">
+      <form id="chamados-filtros" class="chamados-filtros">
+        <label>Situação
+          <select name="status">
+            <option value="abertos">Em aberto</option>
+            <option value="">Todos</option>
+            <option value="aberto">Aberto</option>
+            <option value="em_andamento">Em andamento</option>
+            <option value="aguardando_cliente">Aguardando cliente</option>
+            <option value="resolvido">Resolvido</option>
+            <option value="fechado">Fechado</option>
+          </select>
+        </label>
+        <label>Prioridade
+          <select name="prioridade">
+            <option value="">Todas</option>
+            <option value="urgente">Urgente</option>
+            <option value="alta">Alta</option>
+            <option value="normal">Normal</option>
+            <option value="baixa">Baixa</option>
+          </select>
+        </label>
+        <label>Busca<input name="busca" type="search" maxlength="100" placeholder="Assunto ou CH-000123"></label>
+        <label class="chamados-check"><input name="vencidos" type="checkbox" value="1"> Somente SLA vencido</label>
+        <button class="secondary-button" type="submit">Filtrar</button>
+      </form>
+      <div class="chamados-tabela-wrap">
+        <table class="chamados-tabela">
+          <thead><tr><th>Nº</th><th>Assunto</th><th>Prioridade</th><th>Situação</th><th>Prazo 1ª resposta</th><th>Atualizado</th></tr></thead>
+          <tbody id="chamados-lista"><tr><td colspan="6">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="chamado-dialog" class="chamados-dialog">
+    <div class="chamados-dialog-head">
+      <h2 id="chamado-titulo">Chamado</h2>
+      <button id="chamado-fechar" class="secondary-button" type="button">Fechar</button>
+    </div>
+    <form id="chamado-edicao" class="chamados-edicao">
+      <label>Situação
+        <select name="status">
+          <option value="aberto">Aberto</option><option value="em_andamento">Em andamento</option>
+          <option value="aguardando_cliente">Aguardando cliente</option><option value="resolvido">Resolvido</option>
+          <option value="fechado">Fechado</option>
+        </select>
+      </label>
+      <label>Prioridade
+        <select name="prioridade">
+          <option value="baixa">Baixa</option><option value="normal">Normal</option>
+          <option value="alta">Alta</option><option value="urgente">Urgente</option>
+        </select>
+      </label>
+      <button class="secondary-button" type="submit">Salvar</button>
+    </form>
+    <div id="chamado-conversa" class="chamados-conversa"></div>
+    <form id="chamado-resposta" class="chamados-resposta">
+      <textarea name="mensagem" required maxlength="4000" placeholder="Escreva a resposta"></textarea>
+      <label class="chamados-check"><input name="interna" type="checkbox"> Nota interna (o cliente não vê)</label>
+      <button class="primary-button" type="submit">Enviar</button>
+    </form>
+  </dialog>
+
+  <dialog id="novo-dialog" class="chamados-dialog">
+    <form id="novo-form" class="chamados-novo">
+      <h2>Novo chamado</h2>
+      <label>ID do lead (cliente)<input name="lead_id" type="number" min="1" required></label>
+      <label>Assunto<input name="assunto" maxlength="200" minlength="3" required></label>
+      <label>Categoria
+        <select name="categoria">
+          <option value="duvida">Dúvida</option><option value="processo">Processo</option>
+          <option value="documento">Documento</option><option value="financeiro">Financeiro</option>
+          <option value="tecnico">Técnico</option><option value="outro">Outro</option>
+        </select>
+      </label>
+      <label>Prioridade
+        <select name="prioridade">
+          <option value="normal">Normal</option><option value="baixa">Baixa</option>
+          <option value="alta">Alta</option><option value="urgente">Urgente</option>
+        </select>
+      </label>
+      <label>Mensagem<textarea name="mensagem" required minlength="3" maxlength="4000"></textarea></label>
+      <div class="chamados-dialog-acoes">
+        <button id="novo-cancelar" class="secondary-button" type="button">Cancelar</button>
+        <button class="primary-button" type="submit">Abrir chamado</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

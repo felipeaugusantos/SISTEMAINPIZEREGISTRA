@@ -188,6 +188,52 @@ async function carregarArquivosEnviados() {
       : "";
   } catch { /* Falha ao listar não deve impedir o restante da tela. */ }
 }
+
+const ROTULOS_CHAMADO = { aberto: "Aberto", em_andamento: "Em andamento", aguardando_cliente: "Aguardando sua resposta", resolvido: "Resolvido", fechado: "Fechado" };
+let chamadoAbertoId = null;
+async function carregarChamados() {
+  const { chamados } = await api("/v1/portal/chamados");
+  $("#chamados-lista").innerHTML = chamados.map((c) => `<p><button type="button" class="secondary-button" data-chamado="${c.id}">${esc(c.numero)} · ${esc(c.assunto)}</button> <small>${esc(ROTULOS_CHAMADO[c.status] || c.status)}</small></p>`).join("") || "<p>Nenhum chamado aberto.</p>";
+}
+async function abrirChamadoPortal(id) {
+  const c = await api(`/v1/portal/chamados/${id}`);
+  chamadoAbertoId = c.id;
+  const caixa = $("#chamado-detalhe");
+  caixa.hidden = false;
+  const conversa = c.respostas.map((r) => `<p class="${r.autor_tipo === "cliente" ? "portal-message-mine" : "portal-message-team"}"><small>${r.autor_tipo === "cliente" ? "Você" : "Equipe"} · ${new Date(r.criado_em).toLocaleString("pt-BR")}</small><br>${esc(r.mensagem)}</p>`).join("");
+  const resposta = c.status === "fechado" ? "<p><small>Chamado fechado.</small></p>" : '<form id="chamado-resposta-form" class="portal-action-form"><textarea name="mensagem" required maxlength="4000" placeholder="Responder"></textarea><button class="primary-button" type="submit">Enviar resposta</button></form>';
+  caixa.innerHTML = `<h3>${esc(c.numero)} · ${esc(c.assunto)}</h3><small>${esc(ROTULOS_CHAMADO[c.status] || c.status)}</small>${conversa}${resposta}`;
+}
+$("#chamados-lista").addEventListener("click", (event) => {
+  const id = event.target.closest("[data-chamado]")?.dataset.chamado;
+  if (id) abrirChamadoPortal(id).catch(() => {});
+});
+$("#chamado-detalhe").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (event.target.id !== "chamado-resposta-form") return;
+  try {
+    await api(`/v1/portal/chamados/${chamadoAbertoId}/respostas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) });
+    await abrirChamadoPortal(chamadoAbertoId);
+    await carregarChamados();
+  } catch (error) { alert(error.message); }
+});
+$("#chamado-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = $("#chamado-status");
+  status.className = "status-message";
+  status.textContent = "";
+  try {
+    const criado = await api("/v1/portal/chamados", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) });
+    event.target.reset();
+    await carregarChamados();
+    await abrirChamadoPortal(criado.id);
+    status.className = "status-message success";
+    status.textContent = `Chamado ${criado.numero} aberto.`;
+  } catch (error) {
+    status.className = "status-message error";
+    status.textContent = error.message;
+  }
+});
 async function carregar() {
   // Não checa sessão nem entra no app durante a redefinição de senha --
   // mesmo com um cookie de sessão antigo ainda válido, o cliente veio
@@ -211,6 +257,7 @@ async function carregar() {
     await carregarMateriaisMarca();
     await carregarProcessos();
     await carregarPrazos();
+    await carregarChamados();
   } catch { $("#login").hidden = false; }
 }
 $("#login-form").addEventListener("submit", async (event) => { event.preventDefault(); const message = $("#login-error"); message.hidden = true; message.className = "status-message"; message.textContent = ""; try { await api("/v1/portal/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(event.target))) }); await carregar(); } catch (error) { message.className = "status-message error"; message.textContent = error.message; message.hidden = false; } });

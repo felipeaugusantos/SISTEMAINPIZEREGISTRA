@@ -49,6 +49,7 @@ from app.api.pesquisas import router as pesquisas_router
 from app.api.politicas_privacidade import public_router as politicas_privacidade_public_router
 from app.api.politicas_privacidade import router as politicas_privacidade_router
 from app.api.portal_cliente import router as portal_cliente_router
+from app.api.suporte import router as suporte_router
 from app.api.portfolio_pi import portal_router as portfolio_pi_portal_router
 from app.api.portfolio_pi import router as portfolio_pi_router
 from app.api.privacidade import router as privacidade_router
@@ -150,6 +151,7 @@ app.include_router(fase3_router)
 app.include_router(admin_router)
 app.include_router(painel_router)
 app.include_router(portal_cliente_router)
+app.include_router(suporte_router)
 app.include_router(portfolio_pi_router)
 app.include_router(portfolio_pi_portal_router)
 app.include_router(observabilidade_router)
@@ -378,6 +380,15 @@ async def painel_prospeccao() -> FileResponse:
 )
 async def painel_operacao_juridica() -> FileResponse:
     return FileResponse(web_dir / "admin-juridico.html")
+
+
+@app.get(
+    "/admin/chamados",
+    include_in_schema=False,
+    dependencies=[Depends(exigir_permissao("leads.view"))],
+)
+async def painel_chamados() -> FileResponse:
+    return FileResponse(web_dir / "admin-chamados.html")
 
 
 @app.get(

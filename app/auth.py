@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import secrets
@@ -9,15 +10,16 @@ from typing import Annotated
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import aplicar_contexto_autenticacao, get_session
 from app.models import SessaoOperacoes, UsuarioOperacoes
-from app.permissions import CHAVES_PERMISSAO, PERFIS_MFA_OBRIGATORIO
+from app.permissions import CHAVES_PERMISSAO, PERFIS_MFA_OBRIGATORIO, permissoes_efetivas
 from app.proxy import cliente_ip, requisicao_https
 from app.ratelimit import RateLimiter
+from app.security_ext import passo_totp
 from app.settings import get_settings
 from app.tenancy import aplicar_contexto_tenant
 
@@ -95,6 +97,29 @@ class UsuarioAutenticado:
     def pode(self, chave: str) -> bool:
         return self.superadmin or self.perfil == "administrador" or chave in self.permissoes
 
+    def pode_no_plano(self, chave: str) -> bool:
+        """Como ``pode``, mas também exige que o módulo da permissão esteja no plano contratado (auditoria A08).
+
+        É a mesma regra de ``exigir_permissao``, para código que checa permissão por conta própria
+        (ex.: ferramentas do assistente) sem passar pela dependência do FastAPI.
+        """
+        if not self.pode(chave):
+            return False
+        modulo = MODULO_POR_PERMISSAO.get(chave.split(".", 1)[0])
+        return not modulo or self.superadmin or modulo in self.modulos_plano
+
+
+# Auditoria A09: Argon2 (64 MiB, 3 passes) e I/O de arquivo síncrono dentro de handlers async bloqueavam o
+# event loop do processo da API. Estes helpers rodam a função em thread; o semáforo limita quantas rodam
+# ao mesmo tempo para a correção não virar exaustão de memória (cada hash usa ~64 MiB).
+LIMITE_CONCORRENCIA_FORA_DO_LOOP = 4
+_semaforo_fora_do_loop = asyncio.Semaphore(LIMITE_CONCORRENCIA_FORA_DO_LOOP)
+
+
+async def fora_do_loop(funcao: Callable, /, *args, **kwargs):
+    async with _semaforo_fora_do_loop:
+        return await asyncio.to_thread(funcao, *args, **kwargs)
+
 
 def hash_senha(senha: str) -> str:
     return _password_hasher.hash(senha)
@@ -127,6 +152,75 @@ def hash_ip(ip: str | None) -> str | None:
         return None
     salt = get_settings().audit_ip_salt.encode()
     return hmac.new(salt, ip.encode(), hashlib.sha256).hexdigest()
+
+
+async def consumir_codigo_recuperacao(session: AsyncSession, usuario: UsuarioOperacoes, hash_codigo: str) -> bool:
+    """Consome UM código de recuperação MFA de forma atômica (uso único de verdade).
+
+    Auditoria externa de 13/10/2026 (A07): ler a lista, conferir e regravar sem trava
+    deixava duas autenticações simultâneas consumirem o mesmo código. Aqui a linha do
+    usuário é travada (SELECT ... FOR UPDATE) e a lista é relida sob a trava: a segunda
+    chamada espera a primeira confirmar e já encontra o código removido. O contexto do
+    tenant é aplicado antes, porque a política de escrita (RLS) exige. A trava vale até o
+    commit de quem chamou (login/conclusão de MFA social). Devolve False se o código não
+    existe (mais) na lista.
+    """
+    await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
+    await session.refresh(usuario, attribute_names=["codigos_recuperacao"], with_for_update=True)
+    codigos = list(usuario.codigos_recuperacao or [])
+    if hash_codigo not in codigos:
+        return False
+    codigos.remove(hash_codigo)
+    usuario.codigos_recuperacao = codigos
+    return True
+
+
+LIMITE_FALHAS_LOGIN = 5
+BLOQUEIO_LOGIN = timedelta(minutes=15)
+
+
+async def registrar_falha_login(session: AsyncSession, modelo: type, registro_id: int, agora: datetime) -> bool:
+    """Conta uma falha de login e, na quinta, bloqueia a conta por 15 minutos (auditoria S05).
+
+    Ler, somar em Python e gravar deixava requisições simultâneas perderem tentativas (todas liam o mesmo
+    valor) e adiar o bloqueio. Aqui a conta e o bloqueio saem de um único UPDATE, que o banco serializa
+    por linha: cada falha é contada uma vez. O UPDATE só atinge contas que NÃO estão bloqueadas, então
+    tentativas feitas durante o bloqueio não contam e não o prolongam. Devolve True quando ESTA falha
+    bloqueou a conta. O chamador aplica o contexto do tenant antes e confirma a transação.
+    """
+    novo = modelo.tentativas_falhas + 1
+    estoura = novo >= LIMITE_FALHAS_LOGIN
+    resultado = await session.execute(
+        update(modelo)
+        .where(modelo.id == registro_id, or_(modelo.bloqueado_ate.is_(None), modelo.bloqueado_ate <= agora))
+        .values(
+            tentativas_falhas=case((estoura, 0), else_=novo),
+            bloqueado_ate=case((estoura, agora + BLOQUEIO_LOGIN), else_=modelo.bloqueado_ate),
+        )
+        .returning(modelo.tentativas_falhas)
+        .execution_options(synchronize_session=False)
+    )
+    linha = resultado.first()
+    return linha is not None and linha[0] == 0
+
+
+async def consumir_totp(session: AsyncSession, usuario: UsuarioOperacoes, segredo: str, codigo: str) -> bool:
+    """Valida o TOTP e o consome: o mesmo código (ou um mais antigo) não vale uma segunda vez (S04).
+
+    O passo de 30 s aceito fica em ``mfa_ultimo_passo``; só vale passo MAIOR que o último. A linha do
+    usuário é travada (SELECT ... FOR UPDATE), então duas validações simultâneas do mesmo código
+    disputam a trava e só a primeira passa, mesmo entre processos e endpoints. O contexto do tenant é
+    aplicado antes (a política de escrita exige) e o chamador confirma a transação.
+    """
+    passo = passo_totp(segredo, codigo)
+    if passo is None:
+        return False
+    await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
+    await session.refresh(usuario, attribute_names=["mfa_ultimo_passo"], with_for_update=True)
+    if (usuario.mfa_ultimo_passo or 0) >= passo:
+        return False
+    usuario.mfa_ultimo_passo = passo
+    return True
 
 
 def gerar_credenciais_sessao() -> tuple[str, str]:
@@ -162,10 +256,22 @@ async def obter_usuario_atual(
     # inatividade e atualizacao de ultimo_acesso). Sem isso a policy tenant_write
     # de sessoes_operacoes bloqueia o UPDATE -> 0 linhas -> StaleDataError -> 500.
     await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
+    if usuario.senha_temporaria_expira_em and usuario.senha_temporaria_expira_em <= agora:
+        sessao.revogada_em = agora
+        sessao.motivo_revogacao = "senha_temporaria_expirada"
+        await session.commit()
+        raise _erro_nao_autenticado(request)
     limite_ocioso = agora - timedelta(minutes=get_settings().session_idle_minutes)
     if sessao.ultimo_acesso_em < limite_ocioso:
         sessao.revogada_em = agora
         sessao.motivo_revogacao = "inatividade"
+        await session.commit()
+        raise _erro_nao_autenticado(request)
+    if (sessao.senha_versao or 1) != (usuario.senha_versao or 1):
+        # A senha mudou depois que esta sessão foi autenticada (ex.: login que validou a senha antiga e
+        # gravou a sessão depois da redefinição) -- a sessão não vale mais (auditoria externa A04).
+        sessao.revogada_em = agora
+        sessao.motivo_revogacao = "senha_alterada"
         await session.commit()
         raise _erro_nao_autenticado(request)
     if not usuario.ativo or (usuario.bloqueado_ate and usuario.bloqueado_ate > agora):
@@ -179,7 +285,7 @@ async def obter_usuario_atual(
         email=usuario.email,
         departamento=usuario.departamento,
         perfil=usuario.perfil,
-        permissoes=frozenset(p.chave for p in usuario.permissoes),
+        permissoes=permissoes_efetivas(usuario.perfil, (p.chave for p in usuario.permissoes)),
         alterar_senha=usuario.alterar_senha,
         sessao_id=sessao.id,
         csrf_hash=sessao.csrf_hash,
@@ -313,7 +419,13 @@ def exigir_qualquer_permissao(*chaves: str) -> Callable:
     return dependencia
 
 
-def criar_sessao(usuario_id: int, request: Request) -> tuple[SessaoOperacoes, str, str]:
+def criar_sessao(usuario_id: int, request: Request, *, senha_versao: int) -> tuple[SessaoOperacoes, str, str]:
+    """Cria a sessão guardando a geração da senha com que a pessoa foi autenticada.
+
+    ``senha_versao`` deve ser lida junto com o hash que foi verificado (mesma consulta): se a senha
+    mudar entre a verificação e a criação da sessão, a sessão nasce com a geração antiga e deixa de
+    valer na primeira requisição (auditoria externa A04).
+    """
     token, csrf = gerar_credenciais_sessao()
     settings = get_settings()
     sessao = SessaoOperacoes(
@@ -323,6 +435,7 @@ def criar_sessao(usuario_id: int, request: Request) -> tuple[SessaoOperacoes, st
         user_agent=request.headers.get("user-agent", "")[:500] or None,
         ip_hash=hash_ip(cliente_ip(request)),
         expira_em=datetime.now(UTC) + timedelta(hours=settings.session_duration_hours),
+        senha_versao=senha_versao,
     )
     return sessao, token, csrf
 

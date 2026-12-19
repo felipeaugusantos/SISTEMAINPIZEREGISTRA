@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -13,6 +14,7 @@ from app.api.painel import (
     marcar_notificacao_nao_lida,
     marcar_todas_notificacoes,
     painel_executivo,
+    resolver_notificacao_sistema,
 )
 from app.permissions import permissoes_do_perfil
 from tests.conftest import FakeResult, FakeSession, usuario_teste
@@ -148,8 +150,9 @@ async def test_notificacoes_unifica_e_ordena_por_data() -> None:
         criado_em=datetime(2026, 8, 10, tzinfo=UTC),
         lida_em=None,
     )
-    alerta = SimpleNamespace(
+    alerta = _alerta_plataforma(
         id=2,
+        organizacao_id=1,
         severidade="aviso",
         codigo="RETENCAO_PENDENTE",
         mensagem="10 leads excedem a retenção",
@@ -170,34 +173,10 @@ async def test_notificacoes_unifica_e_ordena_por_data() -> None:
 @pytest.mark.asyncio
 async def test_sino_mostra_apenas_alertas_operacionais_acionaveis() -> None:
     agora = datetime.now(UTC)
-    aviso = SimpleNamespace(
-        id=10,
-        organizacao_id=1,
-        severidade="aviso",
-        codigo="BACKUP_AUSENTE",
-        mensagem="Backup atrasado",
-        criado_em=agora,
-        resolvido_em=None,
+    aviso = _alerta_plataforma(
+        id=10, organizacao_id=1, severidade="aviso", codigo="BACKUP_AUSENTE", criado_em=agora,
     )
-    informativo = SimpleNamespace(
-        id=11,
-        organizacao_id=1,
-        severidade="info",
-        codigo="RENOVACOES_GERADAS",
-        mensagem="Renovações geradas com sucesso",
-        criado_em=agora,
-        resolvido_em=None,
-    )
-    resolvido = SimpleNamespace(
-        id=12,
-        organizacao_id=1,
-        severidade="critico",
-        codigo="FILA_INDISPONIVEL",
-        mensagem="Fila indisponível",
-        criado_em=agora,
-        resolvido_em=agora,
-    )
-    session = FakeSession([FakeResult(itens=[aviso, informativo, resolvido])])
+    session = FakeSession([FakeResult(itens=[(aviso, 1)])])
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
 
     resposta = await listar_alertas_rotinas(session, usuario)
@@ -206,6 +185,8 @@ async def test_sino_mostra_apenas_alertas_operacionais_acionaveis() -> None:
     assert resposta["itens"][0]["id"] == 10
     assert resposta["itens"][0]["fonte"] == "sistema"
     assert resposta["itens"][0]["url"] == "/admin/producao"
+    assert "alertas_sistema.severidade IN" in str(session.executados[0])
+    assert "alertas_sistema.resolvido_em IS NULL" in str(session.executados[0])
 
 
 @pytest.mark.asyncio
@@ -229,12 +210,17 @@ async def test_marcar_juridica_como_lida_registra_autor_e_data() -> None:
 
 
 @pytest.mark.asyncio
-async def test_marcar_alerta_sistema_como_resolvido() -> None:
-    item = SimpleNamespace(organizacao_id=1, resolvido_em=None)
-    session = FakeSession([FakeResult(scalar=item)])
+async def test_marcar_alerta_sistema_tem_leitura_por_usuario_sem_resolver() -> None:
+    alerta = _alerta_plataforma(organizacao_id=1, detalhes={"lido_por": [99], "origem": "rotina"})
+    session = FakeSession([FakeResult(scalar=alerta)] * 2)
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
-    await marcar_notificacao_lida("sistema", 3, session, usuario)
-    assert item.resolvido_em is not None
+    assert await marcar_notificacao_lida("sistema", 157, session, usuario) == {"lida": True}
+    assert alerta.resolvido_em is None
+    assert alerta.detalhes == {"lido_por": [99, usuario.id], "origem": "rotina"}
+    assert "FOR UPDATE" in str(session.executados[0])
+    assert await marcar_notificacao_nao_lida("sistema", 157, session, usuario) == {"lida": False}
+    assert alerta.resolvido_em is None
+    assert alerta.detalhes["lido_por"] == [99]
 
 
 @pytest.mark.asyncio
@@ -259,33 +245,38 @@ async def test_marcar_juridica_como_nao_lida_reverte_estado() -> None:
 
 
 @pytest.mark.asyncio
-async def test_marcar_alerta_sistema_como_nao_resolvido() -> None:
-    item = SimpleNamespace(organizacao_id=1, resolvido_em=datetime(2026, 8, 10, tzinfo=UTC))
+async def test_alerta_resolvido_legado_nao_pode_ser_reaberto_pela_leitura() -> None:
+    data = datetime(2026, 8, 10, tzinfo=UTC)
+    item = _alerta_plataforma(organizacao_id=1, resolvido_em=data, detalhes={})
     session = FakeSession([FakeResult(scalar=item)])
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
-    await marcar_notificacao_nao_lida("sistema", 3, session, usuario)
-    assert item.resolvido_em is None
+    with pytest.raises(HTTPException) as erro:
+        await marcar_notificacao_nao_lida("sistema", 157, session, usuario)
+    assert erro.value.status_code == 409
+    assert item.resolvido_em == data
+    assert item.detalhes == {}
+    assert session.commits == 0
 
 
 @pytest.mark.asyncio
-async def test_marcar_todas_como_lidas_afeta_juridico_e_sistema() -> None:
+async def test_marcar_todas_como_lidas_afeta_juridico_e_leitura_pessoal_do_sistema() -> None:
     juridica = SimpleNamespace(status="nova", lida_em=None, lida_por=None)
-    alerta = SimpleNamespace(resolvido_em=None)
-    session = FakeSession(
-        [FakeResult(itens=[juridica]), FakeResult(itens=[alerta]), FakeResult(itens=[]), FakeResult(itens=[])]
-    )
+    alerta = _alerta_plataforma(organizacao_id=1, detalhes={"lido_por": [99]})
+    session = FakeSession([FakeResult(itens=[juridica]), FakeResult(itens=[alerta]), FakeResult(itens=[])])
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
     resultado = await marcar_todas_notificacoes(session, usuario, lida=True)
     assert resultado == {"afetadas": 2, "lida": True}
     assert juridica.status == "lida"
     assert juridica.lida_em is not None
-    assert alerta.resolvido_em is not None
+    assert alerta.resolvido_em is None
+    assert alerta.detalhes["lido_por"] == [99, usuario.id]
+    assert "FOR UPDATE" in str(session.executados[1])
 
 
 @pytest.mark.asyncio
-async def test_marcar_todas_como_nao_lidas_reverte_tudo() -> None:
+async def test_marcar_todas_como_nao_lidas_reverte_so_leitura_pessoal_do_sistema() -> None:
     juridica = SimpleNamespace(status="lida", lida_em=datetime(2026, 8, 10, tzinfo=UTC), lida_por="x")
-    alerta = SimpleNamespace(resolvido_em=datetime(2026, 8, 10, tzinfo=UTC))
+    alerta = _alerta_plataforma(organizacao_id=1, detalhes={"lido_por": [1, 99]})
     session = FakeSession([FakeResult(itens=[juridica]), FakeResult(itens=[alerta])])
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
     resultado = await marcar_todas_notificacoes(session, usuario, lida=False)
@@ -293,6 +284,8 @@ async def test_marcar_todas_como_nao_lidas_reverte_tudo() -> None:
     assert juridica.status == "nova"
     assert juridica.lida_em is None
     assert alerta.resolvido_em is None
+    assert alerta.detalhes["lido_por"] == [99]
+    assert "alertas_sistema.resolvido_em IS NULL" in str(session.executados[1])
 
 
 @pytest.mark.asyncio
@@ -394,7 +387,6 @@ async def test_marcar_todas_notificacoes_marca_mensagens_pendentes_quando_lida()
         [
             FakeResult(itens=[]),  # juridico
             FakeResult(itens=[]),  # sistema
-            FakeResult(itens=[]),  # alertas de plataforma (leitura por usuário)
             FakeResult(itens=[mensagem]),
         ]
     )
@@ -468,12 +460,13 @@ async def test_marcar_alerta_de_plataforma_como_lido_vale_so_para_o_usuario() ->
 @pytest.mark.asyncio
 async def test_alerta_de_plataforma_lido_some_do_sino_do_usuario() -> None:
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
-    lido = _alerta_plataforma(detalhes={"lido_por": [usuario.id]})
     outro_usuario = _alerta_plataforma(id=158, detalhes={"lido_por": [usuario.id + 1]})
 
-    resposta = await listar_alertas_rotinas(FakeSession([FakeResult(itens=[lido, outro_usuario])]), usuario)
+    session = FakeSession([FakeResult(itens=[(outro_usuario, 1)])])
+    resposta = await listar_alertas_rotinas(session, usuario)
 
     assert [item["id"] for item in resposta["itens"]] == [158]
+    assert "@>" in str(session.executados[0])
 
 
 @pytest.mark.asyncio
@@ -492,7 +485,7 @@ async def test_marcar_todas_inclui_alertas_de_plataforma_por_usuario() -> None:
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
     alerta = _alerta_plataforma()
     session = FakeSession(
-        [FakeResult(itens=[]), FakeResult(itens=[]), FakeResult(itens=[alerta]), FakeResult(itens=[])]
+        [FakeResult(itens=[]), FakeResult(itens=[alerta]), FakeResult(itens=[])]
     )
 
     resultado = await marcar_todas_notificacoes(session, usuario, lida=True)
@@ -502,13 +495,58 @@ async def test_marcar_todas_inclui_alertas_de_plataforma_por_usuario() -> None:
     assert alerta.resolvido_em is None
 
 @pytest.mark.asyncio
-async def test_alertas_de_plataforma_lidos_nao_consomem_o_limite_do_sino() -> None:
-    # Revisão do Codex no PR #152: com LIMIT no SQL, alertas já lidos pelo
-    # usuário ocupavam as vagas e escondiam um alerta não lido mais antigo.
+async def test_sino_total_nao_se_limita_a_quantidade_de_itens() -> None:
     usuario = usuario_teste(perfil="ceo", permissoes=TODAS)
-    lidos = [_alerta_plataforma(id=200 + i, detalhes={"lido_por": [usuario.id]}) for i in range(3)]
-    nao_lido = _alerta_plataforma(id=300, organizacao_id=1, detalhes={})
+    alerta = _alerta_plataforma(id=300, organizacao_id=1, detalhes={})
+    session = FakeSession([FakeResult(itens=[(alerta, 83)])])
 
-    resposta = await listar_alertas_rotinas(FakeSession([FakeResult(itens=[*lidos, nao_lido])]), usuario, limite=2)
+    resposta = await listar_alertas_rotinas(session, usuario, limite=1)
 
+    assert resposta["total"] == 83
     assert [item["id"] for item in resposta["itens"]] == [300]
+    assert "count(*) OVER ()" in str(session.executados[0])
+    assert "LIMIT" in str(session.executados[0])
+
+
+@pytest.mark.asyncio
+async def test_central_indica_leitura_pessoal_resolucao_e_capacidades() -> None:
+    usuario = usuario_teste(perfil="operador", permissoes={"production.manage"})
+    plataforma = _alerta_plataforma(id=100, detalhes={"lido_por": [usuario.id]})
+    local = _alerta_plataforma(id=101, organizacao_id=1)
+    legado = _alerta_plataforma(id=102, organizacao_id=1, resolvido_em=datetime.now(UTC))
+    resposta = await listar_notificacoes(FakeSession([FakeResult(itens=[plataforma, local, legado])]), usuario, todas=True)
+    itens = {item["id"]: item for item in resposta["itens"]}
+
+    assert itens[100]["lida"] and not itens[100]["resolvida"] and not itens[100]["pode_resolver"]
+    assert not itens[101]["lida"] and itens[101]["pode_resolver"]
+    assert itens[102]["lida"] and itens[102]["resolvida"]
+    assert not itens[102]["pode_resolver"] and not itens[102]["pode_alterar_leitura"]
+
+
+@pytest.mark.asyncio
+async def test_resolver_alerta_comercial_registra_um_evento_e_e_idempotente() -> None:
+    usuario = usuario_teste(perfil="operador", permissoes={"leads.view", "leads.manage"})
+    alerta = _alerta_plataforma(id=100, organizacao_id=1, codigo="NOVA_PESQUISA", detalhes={"lido_por": [99]})
+    session = FakeSession([FakeResult(scalar=alerta)] * 2)
+
+    assert (await resolver_notificacao_sistema(100, session, usuario))["resolvida"]
+    momento = alerta.resolvido_em
+    assert momento is not None
+    assert (await resolver_notificacao_sistema(100, session, usuario))["resolvida"]
+    assert alerta.resolvido_em == momento
+    assert alerta.detalhes["lido_por"] == [99]
+    assert len(session.adicionados) == 1
+    assert session.adicionados[0].actor_id == usuario.id
+    assert str(session.adicionados[0].resource_id or session.adicionados[0].recurso).endswith("100")
+    assert "FOR UPDATE" in str(session.executados[0])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("permissoes", ({"leads.view"}, {"leads.view", "leads.manage"}, {"production.manage"}))
+async def test_resolver_recusa_permissao_bloqueada_pelo_plano(permissoes: set[str]) -> None:
+    usuario = replace(usuario_teste(perfil="operador", permissoes=permissoes), modulos_plano=frozenset())
+    session = FakeSession()
+    with pytest.raises(HTTPException) as erro:
+        await resolver_notificacao_sistema(100, session, usuario)
+    assert erro.value.status_code == 404
+    assert not session.executados and not session.adicionados

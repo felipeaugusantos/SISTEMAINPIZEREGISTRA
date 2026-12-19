@@ -1,0 +1,24 @@
+/* Modernização visual Zé Registra -- páginas públicas de conta e privacidade (.auth-body):
+   esqueci/redefinir/alterar senha, configurar MFA e solicitar/confirmar exclusão de dados.
+   Somente CSS, escopado a .auth-body; estrutura, IDs, formulários, MFA, regras de senha e fluxo intactos.
+   O neon (--zr-neon) só aparece no botão de ação principal. */
+.auth-body { background: radial-gradient(circle at 15% 10%, var(--zr-mint) 0, transparent 34%), var(--zr-smoke); color: var(--zr-forest); }
+.auth-body .auth-card { border-color: var(--zr-line); border-radius: 24px; box-shadow: 0 24px 60px -24px rgb(0 61 26 / .28); }
+.auth-body .auth-brand strong { color: var(--zr-forest); letter-spacing: -.02em; }
+.auth-body .auth-card h1 { color: var(--zr-forest); }
+.auth-body .auth-card .eyebrow { color: var(--zr-green-dark); font-weight: 700; letter-spacing: .12em; }
+.auth-body .auth-card p:not(.eyebrow) { color: var(--zr-text2); }
+/* Campos */
+.auth-body .auth-card input, .auth-body .auth-card select, .auth-body .auth-card textarea { border-color: var(--zr-line); border-radius: 12px; }
+.auth-body .auth-card :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+.auth-body .auth-card input[type="checkbox"] { accent-color: var(--zr-green); }
+/* Botões */
+:where(.auth-body) .auth-card button:where(:not(.secondary-button)),
+:where(.auth-body) .auth-card .primary-button:where(:not(.secondary-button)) { background: var(--zr-neon); color: var(--zr-forest); border-radius: 9999px; font-weight: 700; }
+:where(.auth-body) .auth-card button:where(:not(.secondary-button):hover:not(:disabled)),
+:where(.auth-body) .auth-card .primary-button:where(:not(.secondary-button):hover:not(:disabled)) { background: var(--zr-hover); color: #fff; }
+.auth-body .auth-card .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; border-radius: 9999px; text-decoration: none; }
+.auth-body .auth-card .secondary-button:hover:not(:disabled) { background: var(--zr-mint); color: var(--zr-green-dark); }
+/* Regras de senha e MFA */
+.auth-body .auth-password-rules li.met { color: var(--zr-green-dark); }
+.auth-body .mfa-secret, .auth-body .mfa-recovery, .auth-body .recovery-codes { border-color: var(--zr-line); border-radius: var(--radius); background: var(--zr-smoke); }

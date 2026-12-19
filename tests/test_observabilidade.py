@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,13 +12,14 @@ from app.api.observabilidade import (
     _latencia_por_endpoint,
     _recursos_host,
     desligar_flag_imediatamente,
+    obter_observabilidade,
     painel_tecnico,
     religar_flag,
 )
 from app.auth import hash_token, obter_usuario_atual
 from app.database import get_session
 from app.main import app
-from app.models import EventoAuditoria, EventoOperacional, FeatureFlag, VersaoSistema
+from app.models import EventoAuditoria, EventoOperacional, FeatureFlag, RpiImportacao, RpiSyncEstado, VersaoSistema
 from tests.conftest import FakeResult, FakeSession, auth_override, usuario_teste
 
 # --- Achado FASE6-4 da auditoria (04/09/2026): dead-letter queue visível e
@@ -35,6 +37,33 @@ def _override_session(session: FakeSession):
         yield session
 
     return _gen
+
+
+async def test_observabilidade_respeita_agenda_rpi_com_heartbeat_ativo(monkeypatch):
+    agora = datetime.now(UTC)
+    estado = RpiSyncEstado(
+        id=1, status="atualizado", ultima_rpi_oficial=2912,
+        ultima_verificacao_em=agora - timedelta(days=3),
+        proxima_verificacao_em=agora + timedelta(days=4), heartbeat_em=agora,
+    )
+    ultima = RpiImportacao(
+        numero_rpi=2912, tipo="marca", status_integridade="ok", anomalias=[],
+        importado_em=agora - timedelta(days=3),
+    )
+    session = FakeSession([
+        FakeResult(), FakeResult(scalar=1), FakeResult(scalar=1024),
+        FakeResult(scalar=ultima), FakeResult(), FakeResult(scalar=0),
+        FakeResult(itens=[(0, 0, 0.0)]), FakeResult(scalar=agora),
+    ], objetos_get=[estado])
+
+    async def fila_ok():
+        return {"status": "ok"}
+
+    monkeypatch.setattr("app.api.observabilidade.status_fila", fila_ok)
+    resposta = await obter_observabilidade(session, replace(usuario_teste(), superadmin=True))
+    assert resposta["rpi"]["status"] == "ok"
+    assert resposta["rpi"]["idade_horas"] > 70
+    assert resposta["rpi"]["motivos"] == []
 
 
 def _sessao_tech(*resultados: FakeResult) -> FakeSession:
@@ -348,7 +377,6 @@ def test_painel_tecnico_com_dados_vazios_nao_quebra() -> None:
         [
             FakeResult(scalar=None),  # heartbeat do worker
             FakeResult(itens=[]),  # feature flags ativas
-            FakeResult(itens=[]),  # organizacoes afetadas
             FakeResult(scalar=None),  # ultimo deploy
             FakeResult(scalar=None),  # migration atual
             FakeResult(itens=[]),  # versoes publicadas (erros_por_versao)
@@ -363,9 +391,87 @@ def test_painel_tecnico_com_dados_vazios_nao_quebra() -> None:
     assert resposta["processos"]["worker"]["status"] == "indisponivel"
     assert resposta["processos"]["rpi_sync"]["status"] == "indisponivel"
     assert resposta["feature_flags_ativas"] == []
-    assert resposta["organizacoes_afetadas"] == []
+    # perfil tech sem superadmin: lista cross-tenant não é enviada
+    assert resposta["organizacoes_afetadas"] is None
     assert resposta["erros_por_versao"] == []
     assert resposta["latencia_por_endpoint"] == []
     assert resposta["ultimo_deploy"] is None
     assert resposta["recursos_host"]["disco"]["total_bytes"] > 0
     assert resposta["emails_rejeitados"] == []
+
+
+def test_painel_tecnico_superadmin_recebe_organizacoes_afetadas() -> None:
+    session = FakeSession(
+        [
+            FakeResult(scalar=None),  # heartbeat do worker
+            FakeResult(itens=[]),  # feature flags ativas
+            FakeResult(itens=[(1, "Escritório A", "flag-x", 3), (1, "Escritório A", "flag-y", 2), (2, "Escritório B", "flag-x", 9)]),
+            FakeResult(scalar=None),  # ultimo deploy
+            FakeResult(scalar=None),  # migration atual
+            FakeResult(itens=[]),  # versoes publicadas (erros_por_versao)
+            FakeResult(itens=[]),  # latencia_por_endpoint
+            FakeResult(itens=[]),  # emails_rejeitados
+        ],
+        objetos_get=[None],  # RpiSyncEstado
+    )
+    superadmin = replace(usuario_teste(perfil="administrador"), superadmin=True)
+
+    resposta = asyncio.run(painel_tecnico(session, superadmin))
+
+    afetadas = resposta["organizacoes_afetadas"]
+    assert [item["organizacao_nome"] for item in afetadas] == ["Escritório B", "Escritório A"]
+    assert afetadas[1]["eventos"] == 5
+    assert afetadas[1]["flags"] == [{"codigo": "flag-x", "eventos": 3}, {"codigo": "flag-y", "eventos": 2}]
+
+
+def test_painel_tecnico_administrador_comum_nao_recebe_organizacoes_afetadas() -> None:
+    session = FakeSession(
+        [
+            FakeResult(scalar=None),  # heartbeat do worker
+            FakeResult(itens=[]),  # feature flags ativas
+            FakeResult(scalar=None),  # ultimo deploy
+            FakeResult(scalar=None),  # migration atual
+            FakeResult(itens=[]),  # versoes publicadas (erros_por_versao)
+            FakeResult(itens=[]),  # latencia_por_endpoint
+            FakeResult(itens=[]),  # emails_rejeitados
+        ],
+        objetos_get=[None],  # RpiSyncEstado
+    )
+
+    resposta = asyncio.run(painel_tecnico(session, usuario_teste(perfil="administrador")))
+
+    assert resposta["organizacoes_afetadas"] is None
+
+
+def test_series_operacionais_preenche_horas_sem_trafego() -> None:
+    from app.api.observabilidade import series_operacionais
+
+    hora_atual = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    session = FakeSession(
+        [
+            FakeResult(
+                itens=[
+                    (hora_atual - timedelta(hours=2), 10, 3, 120.04, 480.0),
+                    (hora_atual, 4, 0, 80.0, 95.5),
+                ]
+            )
+        ]
+    )
+
+    resposta = asyncio.run(series_operacionais(session, usuario_teste(perfil="tech"), horas=4))
+
+    pontos = resposta["pontos"]
+    assert resposta["horas"] == 4
+    assert [p["requisicoes"] for p in pontos] == [0, 10, 0, 4]
+    assert [p["erros"] for p in pontos] == [0, 3, 0, 0]
+    assert pontos[1]["latencia_media_ms"] == 120.0
+    assert pontos[1]["latencia_p95_ms"] == 480.0
+    assert pontos[0]["latencia_media_ms"] == 0.0
+
+
+def test_series_operacionais_exige_acesso_tech() -> None:
+    from app.api.observabilidade import series_operacionais
+
+    with pytest.raises(HTTPException) as erro:
+        asyncio.run(series_operacionais(FakeSession([]), usuario_teste(perfil="operador"), horas=24))
+    assert erro.value.status_code == 403

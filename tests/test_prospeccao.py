@@ -545,6 +545,7 @@ def test_converter_prospect_com_pesquisa_ja_duplicada_nao_cria_de_novo() -> None
         FakeResult(scalar=None),
         FakeResult(scalar=None),
         FakeResult(scalar=triagem),
+        FakeResult(),  # bloqueio transacional do lead
         FakeResult(scalar="pesquisa-existente-id"),  # já existe pesquisa igual pra esse lead
     )
 
@@ -683,11 +684,11 @@ def test_coletar_campanha_enfileira_job(monkeypatch: pytest.MonkeyPatch) -> None
         def __init__(self) -> None:
             self.jobs: list[str] = []
 
-        async def set(self, *_args: object, **_kwargs: object) -> bool:
-            return True
-
-        async def rpush(self, _chave: str, valor: str) -> None:
-            self.jobs.append(valor)
+        async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+            # Emula o script atomico de enfileirar (idempotencia + RPUSH).
+            if hasattr(self, "jobs"):
+                self.jobs.append(args[6])
+            return [1, args[4]]
 
         async def hincrby(self, *_args: object) -> int:
             return 1
@@ -703,7 +704,7 @@ def test_coletar_campanha_enfileira_job(monkeypatch: pytest.MonkeyPatch) -> None
 
     assert resposta.status_code == 202
     assert campanha.status == "ativa"
-    assert session.commits == 1
+    assert session.commits == 2  # status gravado antes de enfileirar + auditoria (A06)
 
 
 def test_coletar_campanha_concluida_enfileira_nova_execucao(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -715,11 +716,11 @@ def test_coletar_campanha_concluida_enfileira_nova_execucao(monkeypatch: pytest.
         def __init__(self) -> None:
             self.jobs: list[str] = []
 
-        async def set(self, *_args: object, **_kwargs: object) -> bool:
-            return True
-
-        async def rpush(self, _chave: str, valor: str) -> None:
-            self.jobs.append(valor)
+        async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+            # Emula o script atomico de enfileirar (idempotencia + RPUSH).
+            if hasattr(self, "jobs"):
+                self.jobs.append(args[6])
+            return [1, args[4]]
 
         async def hincrby(self, *_args: object) -> int:
             return 1
@@ -737,7 +738,7 @@ def test_coletar_campanha_concluida_enfileira_nova_execucao(monkeypatch: pytest.
     assert resposta.status_code == 202
     assert campanha.status == "ativa"
     assert campanha.encerrada_em is None
-    assert session.commits == 1
+    assert session.commits == 2
     assert len(redis.jobs) == 1
     assert encerrada_em.isoformat() in redis.jobs[0]
 
@@ -942,11 +943,11 @@ def test_enriquecer_prospect_sem_verificacao_recente_enfileira_job(monkeypatch: 
     session = _sessao_admin(FakeResult(scalar=prospect), FakeResult(scalar=None))
 
     class RedisFalso:
-        async def set(self, *_args: object, **_kwargs: object) -> bool:
-            return True
-
-        async def rpush(self, *_args: object) -> None:
-            return None
+        async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+            # Emula o script atomico de enfileirar (idempotencia + RPUSH).
+            if hasattr(self, "jobs"):
+                self.jobs.append(args[6])
+            return [1, args[4]]
 
         async def hincrby(self, *_args: object) -> int:
             return 1
@@ -1001,11 +1002,11 @@ def test_triar_marca_prospect_enfileira_job(monkeypatch: pytest.MonkeyPatch) -> 
     session = _sessao_admin(FakeResult(scalar=prospect))
 
     class RedisFalso:
-        async def set(self, *_args: object, **_kwargs: object) -> bool:
-            return True
-
-        async def rpush(self, *_args: object) -> None:
-            return None
+        async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+            # Emula o script atomico de enfileirar (idempotencia + RPUSH).
+            if hasattr(self, "jobs"):
+                self.jobs.append(args[6])
+            return [1, args[4]]
 
         async def hincrby(self, *_args: object) -> int:
             return 1
@@ -1059,11 +1060,11 @@ def test_calcular_score_enfileira_job(monkeypatch: pytest.MonkeyPatch) -> None:
     session = _sessao_admin(FakeResult(scalar=prospect))
 
     class RedisFalso:
-        async def set(self, *_args: object, **_kwargs: object) -> bool:
-            return True
-
-        async def rpush(self, *_args: object) -> None:
-            return None
+        async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+            # Emula o script atomico de enfileirar (idempotencia + RPUSH).
+            if hasattr(self, "jobs"):
+                self.jobs.append(args[6])
+            return [1, args[4]]
 
         async def hincrby(self, *_args: object) -> int:
             return 1
@@ -1199,11 +1200,11 @@ def test_disparar_importacao_cnpj_rfb_enfileira_job(monkeypatch: pytest.MonkeyPa
     session = _sessao_superadmin(FakeResult(scalar=None))
 
     class RedisFalso:
-        async def set(self, *_args: object, **_kwargs: object) -> bool:
-            return True
-
-        async def rpush(self, *_args: object) -> None:
-            return None
+        async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+            # Emula o script atomico de enfileirar (idempotencia + RPUSH).
+            if hasattr(self, "jobs"):
+                self.jobs.append(args[6])
+            return [1, args[4]]
 
         async def hincrby(self, *_args: object) -> int:
             return 1
@@ -1241,14 +1242,10 @@ class _RedisRegistraOrdem:
         self.session = session
         self.commits_ao_enfileirar: int | None = None
 
-    async def set(self, *_args: object, **_kwargs: object) -> bool:
-        return True
-
-    async def rpush(self, *_args: object) -> None:
+    async def eval(self, _script: str, _numkeys: int, *args: str) -> list:
+        # Emula o script atômico de enfileirar (reserva de idempotência + RPUSH).
         self.commits_ao_enfileirar = self.session.commits
-
-    async def hincrby(self, *_args: object) -> int:
-        return 1
+        return [1, args[4]]
 
     async def aclose(self) -> None:
         return None
@@ -1653,3 +1650,181 @@ def test_parar_importacao_exige_superadmin() -> None:
     )
 
     assert resposta.status_code == 403
+
+
+# --- Exportação em Excel (.xlsx) ---
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _baixar_xlsx(prospects: list, url: str = "/v1/admin/prospects/exportar.xlsx"):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    session = FakeSession([FakeResult(itens=prospects)])
+    usuario = usuario_teste(perfil="comercial", permissoes={"prospeccao.export"})
+    app.dependency_overrides[get_session] = _override_session(session)
+    app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
+    resposta = TestClient(app).get(url)
+    assert resposta.status_code == 200
+    return resposta, session, load_workbook(BytesIO(resposta.content)).active
+
+
+def test_exportar_excel_gera_planilha_com_os_dados_das_empresas() -> None:
+    from datetime import date
+
+    prospect = _prospect(
+        razao_social="Empresa Exemplo Ltda",
+        nome_fantasia="Exemplo",
+        cnpj="11222333000181",
+        cnae_principal="6201501",
+        porte="ME",
+        situacao_cadastral="ATIVA",
+        data_abertura=date(2020, 3, 15),
+        uf="SP",
+        cidade="São Paulo",
+        site="https://exemplo.com.br",
+        score=72.5,
+        campanha_id=4,
+    )
+    resposta, session, planilha = _baixar_xlsx([prospect])
+
+    assert resposta.headers["content-type"].startswith(XLSX)
+    assert resposta.headers["content-disposition"].startswith('attachment; filename="empresas-prospeccao-')
+    assert resposta.headers["content-disposition"].endswith('.xlsx"')
+    assert resposta.headers["cache-control"] == "no-store"
+    cabecalho = [c.value for c in planilha[1]]
+    assert cabecalho[:3] == ["Razão social", "Nome fantasia", "CNPJ"] and "Cadastrado em" in cabecalho
+    linha = {titulo: celula.value for titulo, celula in zip(cabecalho, planilha[2], strict=True)}
+    assert linha["Razão social"] == "Empresa Exemplo Ltda" and linha["CNPJ"] == "11.222.333/0001-81"
+    assert linha["CNAE"] == "6201501" and linha["UF"] == "SP" and linha["Cidade"] == "São Paulo"
+    assert linha["Telefone"] == "11988887777" and linha["E-mail"] == "empresa@teste.local"
+    assert linha["Score"] == 72.5 and linha["Campanha"] == 4
+    assert linha["Abertura"].date() == date(2020, 3, 15)
+    assert planilha.freeze_panes == "A2" and planilha.auto_filter.ref is not None
+    assert session.commits == 1
+    auditoria = [i for i in session.adicionados if getattr(i, "acao", None) == "exportar_prospects"]
+    assert auditoria and auditoria[0].recurso == "prospects:xlsx"
+
+
+def test_exportar_excel_nao_deixa_o_excel_executar_formulas() -> None:
+    perigoso = _prospect(razao_social='=HYPERLINK("http://x")', nome_fantasia="+cmd|calc", email="@soma")
+    _, _, planilha = _baixar_xlsx([perigoso])
+    for celula in (planilha["A2"], planilha["B2"], planilha["L2"]):
+        assert celula.data_type == "s"  # texto, não fórmula
+    assert planilha["A2"].value == '=HYPERLINK("http://x")'
+
+
+def test_exportar_excel_sem_resultados_traz_so_o_cabecalho() -> None:
+    _, _, planilha = _baixar_xlsx([])
+    assert planilha.max_row == 1 and planilha["A1"].value == "Razão social"
+
+
+def test_exportar_excel_aplica_os_mesmos_filtros_e_isola_a_organizacao() -> None:
+    _, session, _ = _baixar_xlsx([_prospect()], "/v1/admin/prospects/exportar.xlsx?status=novo&campanha_id=4")
+    sql = str(session.executados[0].compile(compile_kwargs={"literal_binds": True}))
+    assert "prospects.organizacao_id = 1" in sql
+    assert "prospects.campanha_id = 4" in sql and "prospects.status = 'novo'" in sql
+
+
+def test_exportar_excel_sem_permissao_retorna_403() -> None:
+    session = FakeSession()
+    app.dependency_overrides[get_session] = _override_session(session)
+    app.dependency_overrides[obter_usuario_atual] = auth_override(usuario_teste(perfil="operador"))
+    assert TestClient(app).get("/v1/admin/prospects/exportar.xlsx").status_code == 403
+    assert not session.executados
+
+
+def test_tela_de_prospeccao_tem_o_botao_exportar_excel_com_os_filtros_da_tela() -> None:
+    html = Path("app/web/admin-prospeccao.html").read_text(encoding="utf-8")
+    script = Path("app/web/static/admin-prospeccao.js").read_text(encoding="utf-8")
+    assert 'id="export-prospects-xlsx"' in html and "Exportar Excel" in html
+    assert "/v1/admin/prospects/exportar.xlsx?${prospectFilterParams()}" in script
+    assert 'document.querySelector("#export-prospects-xlsx").hidden = !state.canExport;' in script
+
+
+def test_exportar_excel_nao_quebra_com_caractere_de_controle_nos_dados() -> None:
+    # Revisão do Codex (PR #208): um cadastro com tabulação vertical (vindo de importação) derrubava a exportação inteira.
+    sujo = _prospect(razao_social="Empresa\x0bSuja\x00 Ltda", cidade="São\x1fPaulo")
+    limpo = _prospect(id=6, razao_social="Empresa Limpa Ltda")
+    _, _, planilha = _baixar_xlsx([sujo, limpo])
+    assert planilha["A2"].value == "EmpresaSuja Ltda" and planilha["J2"].value == "SãoPaulo"
+    assert planilha["A3"].value == "Empresa Limpa Ltda"  # as demais linhas seguem normalmente
+
+
+# --- Excluir campanha junto com as empresas coletadas ---
+
+
+def _excluir_com_prospects(*resultados: FakeResult, query: str = "?excluir_prospects=true"):
+    campanha = _campanha(status="encerrada")
+    session = _sessao_admin(FakeResult(scalar=campanha), *resultados)
+    resposta = TestClient(app).delete(
+        f"/v1/admin/prospeccao/campanhas/4{query}", headers={"X-CSRF-Token": "csrf-teste"}
+    )
+    return resposta, campanha, session
+
+
+def test_excluir_campanha_sem_o_parametro_mantem_os_prospects() -> None:
+    resposta, campanha, session = _excluir_com_prospects(query="")
+    assert resposta.status_code == 204 and campanha in session.deletados
+    assert not [c for c in session.executados if "DELETE FROM prospects" in str(c)]
+
+
+def test_excluir_campanha_com_prospects_apaga_so_os_que_nao_viraram_lead() -> None:
+    # 1ª consulta: a campanha; 2ª: quantos serão preservados; 3ª: o DELETE (rowcount = quantos foram apagados)
+    resposta, campanha, session = _excluir_com_prospects(FakeResult(scalar=2), FakeResult(rowcount=7))
+    assert resposta.status_code == 204 and campanha in session.deletados
+    (exclusao,) = [c for c in session.executados if "DELETE FROM prospects" in str(c)]
+    sql = str(exclusao.compile(compile_kwargs={"literal_binds": True}))
+    assert "prospects.organizacao_id = 1" in sql and "prospects.campanha_id = 4" in sql
+    assert "prospects.lead_id IS NULL" in sql and "prospects.empresa_crm_id IS NULL" in sql
+    assert "prospects.status != 'convertido_lead'" in sql  # o que já virou lead nunca é apagado
+    auditoria = next(i for i in session.adicionados if str(getattr(i, "acao", "")).startswith("excluir_campanha"))
+    assert auditoria.detalhes["prospects_excluidos"] == 7 and auditoria.detalhes["prospects_preservados"] == 2
+
+
+def test_excluir_campanha_ativa_nao_apaga_nada_mesmo_com_o_parametro() -> None:
+    campanha = _campanha(status="ativa")
+    session = _sessao_admin(FakeResult(scalar=campanha))
+    resposta = TestClient(app).delete(
+        "/v1/admin/prospeccao/campanhas/4?excluir_prospects=true", headers={"X-CSRF-Token": "csrf-teste"}
+    )
+    assert resposta.status_code == 422
+    assert not [c for c in session.executados if "DELETE FROM prospects" in str(c)]
+
+
+def test_tela_pergunta_se_as_empresas_coletadas_tambem_devem_ser_excluidas() -> None:
+    script = Path("app/web/static/admin-prospeccao.js").read_text(encoding="utf-8")
+    assert "excluir_prospects=true" in script
+    assert "campanha_id=${encodeURIComponent(id)}&limite=1" in script
+    assert "Excluir também essas empresas do radar" in script
+
+
+def test_tela_atualiza_o_painel_e_a_lista_depois_de_excluir_as_empresas_da_campanha() -> None:
+    # Revisão do Codex (PR #210): só a lista era recarregada e o funil continuava com os totais antigos.
+    script = Path("app/web/static/admin-prospeccao.js").read_text(encoding="utf-8")
+    assert "await loadCampanhas();\n      await reloadAll();" in script
+    assert "if (excluirProspects) await loadProspects();" not in script
+
+
+def test_coletar_campanha_restaura_status_quando_enfileirar_falha(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Auditoria A06: o status é gravado antes de enfileirar; se a fila recusar, volta ao estado anterior.
+    campanha = _campanha(status="pausada")
+    _sessao_admin(FakeResult(scalar=campanha))
+
+    class RedisQuebrado:
+        async def eval(self, *_args: object) -> list:
+            raise ConnectionError("redis fora")
+
+        async def aclose(self) -> None:
+            return None
+
+    monkeypatch.setattr("app.queueing.cliente_redis", lambda: RedisQuebrado())
+
+    resposta = TestClient(app, raise_server_exceptions=False).post(
+        "/v1/admin/prospeccao/campanhas/4/coletar", headers={"X-CSRF-Token": "csrf-teste"}
+    )
+
+    assert resposta.status_code == 500
+    assert campanha.status == "pausada"

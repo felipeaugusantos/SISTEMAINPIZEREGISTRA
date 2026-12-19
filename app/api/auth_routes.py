@@ -1,6 +1,7 @@
 import logging
 import secrets
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -13,13 +14,17 @@ from app.auth import (
     CSRF_COOKIE,
     SESSION_COOKIE,
     UsuarioAtualDep,
+    consumir_codigo_recuperacao,
     consumir_tempo_hash,
+    consumir_totp,
     criar_sessao,
     definir_cookies_sessao,
     exigir_csrf,
+    fora_do_loop,
     hash_senha,
     hash_token,
     normalizar_modulos_plano,
+    registrar_falha_login,
     verificar_senha,
 )
 from app.database import aplicar_contexto_autenticacao, get_session
@@ -33,16 +38,17 @@ from app.models import (
     TokenRecuperacaoSenha,
     UsuarioOperacoes,
 )
-from app.permissions import destino_inicial, permissoes_do_perfil
+from app.password_recovery import invalidar_links_recuperacao
+from app.permissions import CHAVES_PERMISSAO, destino_inicial, permissoes_do_perfil
 from app.proxy import cliente_ip
 from app.ratelimit import RateLimiter
 from app.security_ext import (
     gerar_segredo_totp,
+    passo_totp,
     proteger_segredo,
     revelar_segredo,
     uri_totp,
     validar_forca_senha,
-    validar_totp,
     versao_chave_atual,
 )
 from app.settings import TAMANHO_MINIMO_SENHA, get_settings
@@ -51,15 +57,30 @@ from app.tenancy import aplicar_contexto_tenant, validar_limite_usuarios
 
 router = APIRouter(prefix="/v1/auth", tags=["autenticacao"])
 logger = logging.getLogger(__name__)
-limitar_login = RateLimiter(limite=10, janela_segundos=60, escopo="login")
-limitar_recuperacao = RateLimiter(limite=5, janela_segundos=300, escopo="recuperacao")
-limitar_mfa = RateLimiter(limite=10, janela_segundos=300, escopo="mfa")
+limitar_login = RateLimiter(limite=10, janela_segundos=60, escopo="login", sensivel=True)
+limitar_recuperacao = RateLimiter(limite=5, janela_segundos=300, escopo="recuperacao", sensivel=True)
+limitar_mfa = RateLimiter(limite=10, janela_segundos=300, escopo="mfa", sensivel=True)
+# Quanto tempo o segredo novo pode ficar pendente durante a troca do autenticador (auditoria S03).
+PRAZO_TROCA_MFA = timedelta(minutes=15)
+# Auditoria de seguranca (13/10/2026, item 9): redefinir senha e aceitar convite
+# eram publicas e sem limite. Os tokens sao fortes (inviavel adivinhar), mas sem
+# limite qualquer IP podia martelar o endpoint e o banco indefinidamente.
+limitar_redefinicao = RateLimiter(limite=10, janela_segundos=300, escopo="redefinicao")
+limitar_convite = RateLimiter(limite=10, janela_segundos=300, escopo="convite")
 
 
 class LoginInput(BaseModel):
     identificador: str = Field(min_length=2, max_length=254)
     senha: str = Field(min_length=1, max_length=200)
     codigo_mfa: str | None = Field(default=None, min_length=6, max_length=20)
+    proximo: str | None = Field(default=None, max_length=200)
+
+
+def _destino_solicitado(caminho: str | None) -> str | None:
+    """Só aceita caminho interno ("/..." sem "//"): evita redirecionamento aberto."""
+    if not caminho or not caminho.startswith("/") or caminho.startswith("//") or "\\" in caminho:
+        return None
+    return caminho
 
 
 class TrocarSenhaInput(BaseModel):
@@ -82,6 +103,11 @@ class RedefinirSenhaInput(BaseModel):
 
 class CodigoMfaInput(BaseModel):
     codigo: str = Field(min_length=6, max_length=20)
+
+
+class IniciarMfaInput(BaseModel):
+    # Obrigatório só para SUBSTITUIR um MFA já ativo (auditoria externa A01).
+    codigo: str | None = Field(default=None, max_length=20)
 
 
 class AceitarConviteInput(BaseModel):
@@ -174,6 +200,8 @@ async def login(
         )
     ).scalar_one_or_none()
     agora = datetime.now(UTC)
+    # Geração da senha lida JUNTO com o hash que será verificado: a sessão nasce com ela (A04).
+    versao_senha_lida = (usuario.senha_versao or 1) if usuario is not None else 1
     # Achado do usuário (23/09/2026): a mensagem "Código MFA inválido ou
     # ausente" aparecia até com senha certa, na primeira etapa normal do
     # login em duas etapas (o campo de código só existe na tela depois da
@@ -181,13 +209,20 @@ async def login(
     # etapa normal ainda contava como tentativa falha pro bloqueio de 5
     # tentativas, penalizando quem usa MFA mais rápido que quem não usa.
     if usuario is not None and usuario.ativo:
-        senha_valida = verificar_senha(usuario.senha_hash, dados.senha)
+        senha_valida = await fora_do_loop(verificar_senha, usuario.senha_hash, dados.senha)
     else:
         # Usuário inexistente/inativo: gasta o mesmo tempo de Argon2 para a
         # resposta não denunciar, pelo tempo, se a conta existe.
-        consumir_tempo_hash()
+        await fora_do_loop(consumir_tempo_hash)
         senha_valida = False
     valido = senha_valida
+    if valido and usuario.senha_temporaria_expira_em and usuario.senha_temporaria_expira_em <= agora:
+        await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
+        await _auditar(session, request, ident, "LOGIN_NEGADO", False, {"motivo": "senha_temporaria_expirada"})
+        await session.commit()
+        raise HTTPException(
+            401, "Senha temporária expirada. Solicite uma nova a um administrador ou recupere por e-mail."
+        )
     segredo_mfa = None
     codigo_mfa_informado = bool((dados.codigo_mfa or "").strip())
     aguardando_mfa = False
@@ -198,12 +233,10 @@ async def login(
         else:
             codigo = dados.codigo_mfa or ""
             segredo_mfa = revelar_segredo(usuario.mfa_segredo or "")
-            valido = validar_totp(segredo_mfa, codigo)
-            if not valido and hash_token(codigo.upper()) in (usuario.codigos_recuperacao or []):
-                usuario.codigos_recuperacao = [
-                    item for item in usuario.codigos_recuperacao if item != hash_token(codigo.upper())
-                ]
-                valido = True
+            valido = await consumir_totp(session, usuario, segredo_mfa, codigo)
+            hash_codigo = hash_token(codigo.upper())
+            if not valido and hash_codigo in (usuario.codigos_recuperacao or []):
+                valido = await consumir_codigo_recuperacao(session, usuario, hash_codigo)
             if valido and usuario.mfa_segredo_versao != versao_chave_atual():
                 usuario.mfa_segredo = proteger_segredo(segredo_mfa)
                 usuario.mfa_segredo_versao = versao_chave_atual()
@@ -220,18 +253,16 @@ async def login(
         )
         raise HTTPException(status_code=401, detail="Informe o código do seu autenticador")
     if not valido:
-        bloqueou = False
-        if usuario is not None:
-            usuario.tentativas_falhas += 1
-            if usuario.tentativas_falhas >= 5:
-                usuario.bloqueado_ate = agora + timedelta(minutes=15)
-                usuario.tentativas_falhas = 0
-                bloqueou = True
         request.state.auth_user = None
         await aplicar_contexto_tenant(
             session,
             usuario.organizacao_id if usuario else get_settings().default_organization_id,
         )
+        # Auditoria S05: a contagem e o bloqueio são decididos pelo banco, num único UPDATE atômico, e
+        # tentativas feitas com a conta já bloqueada não contam nem prolongam o bloqueio.
+        bloqueou = False
+        if usuario is not None and not (usuario.bloqueado_ate and usuario.bloqueado_ate > agora):
+            bloqueou = await registrar_falha_login(session, UsuarioOperacoes, usuario.id, agora)
         await _auditar(
             session,
             request,
@@ -241,14 +272,16 @@ async def login(
             {"motivo": "excesso_tentativas" if bloqueou else "credenciais_invalidas"},
         )
         await session.commit()
-        detalhe = "Código MFA inválido" if usuario and usuario.mfa_ativo and senha_valida else "Usuário ou senha inválidos"
+        detalhe = (
+            "Código MFA inválido" if usuario and usuario.mfa_ativo and senha_valida else "Usuário ou senha inválidos"
+        )
         raise HTTPException(status_code=401, detail=detalhe)
     usuario.tentativas_falhas = 0
     usuario.bloqueado_ate = None
     usuario.ultimo_login_em = agora
     request.state.auth_user = type("LoginTenant", (), {"organizacao_id": usuario.organizacao_id})()
     await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
-    sessao, token, csrf = criar_sessao(usuario.id, request)
+    sessao, token, csrf = criar_sessao(usuario.id, request, senha_versao=versao_senha_lida)
     session.add(sessao)
     await _auditar(session, request, usuario.email, "LOGIN", True, {"usuario_id": usuario.id})
     await session.commit()
@@ -258,7 +291,10 @@ async def login(
         "destino": (
             "/alterar-senha"
             if usuario.alterar_senha
-            else destino_inicial(usuario.perfil, frozenset(p.chave for p in usuario.permissoes))
+            else (
+                _destino_solicitado(dados.proximo)
+                or destino_inicial(usuario.perfil, frozenset(p.chave for p in usuario.permissoes))
+            )
         ),
     }
 
@@ -272,7 +308,13 @@ async def me(usuario: UsuarioAtualDep, session: AsyncSession = Depends(get_sessi
             .where(UsuarioOperacoes.id == usuario.id)
         )
     ).scalar_one()
-    return _resposta_usuario(registro)
+    resposta = _resposta_usuario(registro)
+    # As chaves efetivas do painel seguem a mesma regra da API, inclusive
+    # quando a organização tem módulos diferentes dos padrões do plano.
+    permissoes_efetivas = {chave for chave in CHAVES_PERMISSAO if usuario.pode_no_plano(chave)}
+    resposta["permissoes_efetivas"] = sorted(permissoes_efetivas)
+    resposta["destino"] = destino_inicial(usuario.perfil, permissoes_efetivas)
+    return resposta
 
 
 @router.get("/me/marca.css")
@@ -393,8 +435,8 @@ async def trocar_senha(
         )
         await session.commit()
         raise HTTPException(status_code=422, detail=erro_forca)
-    registro = await session.get(UsuarioOperacoes, usuario.id)
-    if not registro or not verificar_senha(registro.senha_hash, dados.senha_atual):
+    registro = await session.get(UsuarioOperacoes, usuario.id, with_for_update=True, populate_existing=True)
+    if not registro or not await fora_do_loop(verificar_senha, registro.senha_hash, dados.senha_atual):
         await _auditar(
             session,
             request,
@@ -420,6 +462,11 @@ async def trocar_senha(
         raise HTTPException(status_code=400, detail="A nova senha deve ser diferente")
     registro.senha_hash = hash_senha(dados.nova_senha)
     registro.alterar_senha = False
+    registro.senha_temporaria_expira_em = None
+    await invalidar_links_recuperacao(session, registro.id)
+    # Incremento feito pelo BANCO (SET senha_versao = senha_versao + 1), não lido e somado em Python:
+    # duas trocas simultâneas lendo a mesma geração gravariam o mesmo número (revisão do Codex, PR #192).
+    registro.senha_versao = UsuarioOperacoes.senha_versao + 1
     await session.execute(
         update(SessaoOperacoes)
         .where(
@@ -428,6 +475,17 @@ async def trocar_senha(
             SessaoOperacoes.revogada_em.is_(None),
         )
         .values(revogada_em=datetime.now(UTC), motivo_revogacao="troca_senha")
+    )
+    # A sessão em uso continua válida: passa para a nova geração, lida do próprio banco (o execute faz
+    # autoflush do incremento acima na mesma transação).
+    await session.execute(
+        update(SessaoOperacoes)
+        .where(SessaoOperacoes.id == usuario.sessao_id)
+        .values(
+            senha_versao=select(UsuarioOperacoes.senha_versao)
+            .where(UsuarioOperacoes.id == usuario.id)
+            .scalar_subquery()
+        )
     )
     await _auditar(session, request, usuario.email, "TROCA_SENHA", True, {"usuario_id": usuario.id})
     await session.commit()
@@ -444,6 +502,28 @@ async def solicitar_recuperacao(
     session: AsyncSession = Depends(get_session),
 ) -> dict:
     limitar_recuperacao.aplicar(cliente_ip(request))
+    settings = get_settings()
+    if settings.app_env.lower() == "production":
+        # Verificação global, antes de buscar a conta: não revela quais e-mails existem.
+        try:
+            url = urlsplit(settings.app_public_url)
+            url_valida = (
+                url.scheme == "https"
+                and bool(url.hostname)
+                and url.hostname not in {"localhost", "127.0.0.1", "::1"}
+                and not url.username
+                and not url.password
+                and not url.query
+                and not url.fragment
+            )
+        except ValueError:
+            url_valida = False
+        if not settings.email_enabled or not url_valida:
+            logger.error("Recuperação por e-mail indisponível: revise EMAIL_ENABLED e APP_PUBLIC_URL")
+            raise HTTPException(
+                503,
+                "Recuperação por e-mail indisponível. Peça a um administrador para redefinir sua senha no painel de usuários.",
+            )
     email = dados.email.strip().lower()
     await aplicar_contexto_autenticacao(session, "recuperacao_email", email)
     usuario = (
@@ -454,13 +534,19 @@ async def solicitar_recuperacao(
             )
         )
     ).scalar_one_or_none()
-    resposta = {"status": "ok", "mensagem": "Se a conta existir, a recuperação foi criada."}
+    resposta = {
+        "status": "ok",
+        "mensagem": "Se a conta estiver ativa e o envio estiver disponível, você receberá um link de recuperação. Use somente o e-mail mais recente. Se ele não chegar, peça a um administrador para redefinir sua senha no painel de usuários.",
+    }
     if usuario:
         await aplicar_contexto_tenant(
             session,
             usuario.organizacao_id,
             superadmin=usuario.superadmin,
         )
+        await session.refresh(usuario, with_for_update=True)
+        if not usuario.ativo:
+            return resposta
         token = secrets.token_urlsafe(48)
         agora = datetime.now(UTC)
         await session.execute(
@@ -492,9 +578,7 @@ async def solicitar_recuperacao(
         settings = get_settings()
         if settings.email_enabled:
             try:
-                await enviar_recuperacao_senha(
-                    usuario.email, usuario.nome, token, organizacao_nome=nome_escritorio
-                )
+                await enviar_recuperacao_senha(usuario.email, usuario.nome, token, organizacao_nome=nome_escritorio)
             except Exception:
                 # A resposta continua genérica para não revelar se a conta existe.
                 # O token nunca é incluído no log.
@@ -510,9 +594,14 @@ async def redefinir_senha(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    limitar_redefinicao.aplicar(cliente_ip(request))
     agora = datetime.now(UTC)
     token_hash = hash_token(dados.token)
     await aplicar_contexto_autenticacao(session, "recuperacao_token", token_hash)
+    # O SELECT é permitido antes de resolver o tenant (policy de bootstrap);
+    # o UPDATE do token, não -- o RLS exige o tenant resolvido. Por isso
+    # localizamos o token/usuário primeiro, aplicamos o contexto do tenant e só
+    # então consumimos o token (revisão do Codex no PR #173).
     item = (
         await session.execute(
             select(TokenRecuperacaoSenha).where(
@@ -528,9 +617,31 @@ async def redefinir_senha(
     if not usuario:
         raise HTTPException(400, "Token invalido ou expirado")
     await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
+    await session.refresh(usuario, with_for_update=True)
+    if not usuario.ativo:
+        raise HTTPException(400, "Token inválido ou expirado")
+    # Achado 8 da auditoria: consumo atômico do token (UPDATE condicional +
+    # rowcount) -- já sob o tenant resolvido, satisfazendo o RLS. Duas
+    # requisições simultâneas com o mesmo token não passam mais as duas.
+    consumo = await session.execute(
+        update(TokenRecuperacaoSenha)
+        .where(
+            TokenRecuperacaoSenha.id == item.id,
+            TokenRecuperacaoSenha.usado_em.is_(None),
+            TokenRecuperacaoSenha.expira_em > datetime.now(UTC),
+        )
+        .values(usado_em=agora)
+        .returning(TokenRecuperacaoSenha.id)
+    )
+    if consumo.first() is None:
+        raise HTTPException(400, "Token inválido ou expirado")
     usuario.senha_hash = hash_senha(dados.nova_senha)
+    usuario.senha_versao = UsuarioOperacoes.senha_versao + 1  # incremento atômico no banco
     usuario.alterar_senha = False
-    item.usado_em = agora
+    usuario.senha_temporaria_expira_em = None
+    usuario.tentativas_falhas = 0
+    usuario.bloqueado_ate = None
+    await invalidar_links_recuperacao(session, usuario.id)
     await session.execute(
         update(SessaoOperacoes)
         .where(SessaoOperacoes.usuario_id == usuario.id, SessaoOperacoes.revogada_em.is_(None))
@@ -549,14 +660,34 @@ async def redefinir_senha(
 
 
 @router.post("/mfa/iniciar")
-async def iniciar_mfa(request: Request, usuario: UsuarioAtualDep, session: AsyncSession = Depends(get_session)) -> dict:
+async def iniciar_mfa(
+    request: Request,
+    usuario: UsuarioAtualDep,
+    session: AsyncSession = Depends(get_session),
+    dados: IniciarMfaInput | None = None,
+) -> dict:
     limitar_mfa.aplicar(f"usuario:{usuario.id}")
     exigir_csrf(request, usuario)
     registro = await session.get(UsuarioOperacoes, usuario.id)
     segredo = gerar_segredo_totp()
-    registro.mfa_segredo = proteger_segredo(segredo)
-    registro.mfa_segredo_versao = versao_chave_atual()
-    registro.mfa_ativo = False
+    if registro.mfa_ativo:
+        # Substituir o segundo fator exige provar o fator atual: sem isso, quem controla
+        # uma sessão roubada trocaria o MFA por um segredo que ele conhece (auditoria A01).
+        codigo = ((dados.codigo if dados else None) or "").strip()
+        segredo_atual = revelar_segredo(registro.mfa_segredo or "")
+        if not codigo or not await consumir_totp(session, registro, segredo_atual, codigo):
+            await _auditar(session, request, usuario.email, "MFA_SUBST_NEGADA", False, {})
+            await session.commit()
+            raise HTTPException(403, "Para substituir o MFA ativo, informe o código atual do autenticador")
+        # Auditoria S03: o fator ativo continua valendo. O segredo novo fica PENDENTE e só substitui o
+        # atual quando for confirmado; abandonar a troca não derruba a proteção da conta.
+        registro.mfa_segredo_pendente = proteger_segredo(segredo)
+        registro.mfa_pendente_expira_em = datetime.now(UTC) + PRAZO_TROCA_MFA
+    else:
+        registro.mfa_segredo = proteger_segredo(segredo)
+        registro.mfa_segredo_versao = versao_chave_atual()
+        registro.mfa_segredo_pendente = None
+        registro.mfa_pendente_expira_em = None
     await _auditar(session, request, usuario.email, "MFA_INICIADO", True, {})
     await session.commit()
     return {
@@ -564,6 +695,19 @@ async def iniciar_mfa(request: Request, usuario: UsuarioAtualDep, session: Async
         "uri": uri_totp(segredo, registro.email),
         "status": "aguardando_confirmacao",
     }
+
+
+async def _revogar_outras_sessoes(session: AsyncSession, usuario: UsuarioAtualDep) -> None:
+    """Depois de mudar o segundo fator, encerra as demais sessões da conta (auditoria S02)."""
+    await session.execute(
+        update(SessaoOperacoes)
+        .where(
+            SessaoOperacoes.usuario_id == usuario.id,
+            SessaoOperacoes.id != usuario.sessao_id,
+            SessaoOperacoes.revogada_em.is_(None),
+        )
+        .values(revogada_em=datetime.now(UTC), motivo_revogacao="mfa_alterado")
+    )
 
 
 @router.post("/mfa/confirmar")
@@ -576,12 +720,39 @@ async def confirmar_mfa(
     limitar_mfa.aplicar(f"usuario:{usuario.id}")
     exigir_csrf(request, usuario)
     registro = await session.get(UsuarioOperacoes, usuario.id)
-    if not registro.mfa_segredo or not validar_totp(revelar_segredo(registro.mfa_segredo), dados.codigo):
+    agora = datetime.now(UTC)
+    troca = bool(
+        registro.mfa_segredo_pendente and registro.mfa_pendente_expira_em and registro.mfa_pendente_expira_em > agora
+    )
+    if troca:
+        # Segredo novo: ninguém usou códigos dele ainda, então o passo aceito só precisa ser registrado
+        # (sob trava, para duas confirmações simultâneas não passarem juntas).
+        await aplicar_contexto_tenant(session, registro.organizacao_id, superadmin=registro.superadmin)
+        await session.refresh(registro, with_for_update=True)
+        # Relê o estado sob a trava: outra confirmação simultânea pode já ter consumido o pendente.
+        if not (
+            registro.mfa_segredo_pendente
+            and registro.mfa_pendente_expira_em
+            and registro.mfa_pendente_expira_em > agora
+        ):
+            raise HTTPException(400, "Código MFA inválido")
+        passo = passo_totp(revelar_segredo(registro.mfa_segredo_pendente), dados.codigo)
+        if passo is None:
+            raise HTTPException(400, "Código MFA inválido")
+        registro.mfa_segredo = registro.mfa_segredo_pendente
+        registro.mfa_segredo_versao = versao_chave_atual()
+        registro.mfa_segredo_pendente = None
+        registro.mfa_pendente_expira_em = None
+        registro.mfa_ultimo_passo = passo
+    elif not registro.mfa_segredo or not await consumir_totp(
+        session, registro, revelar_segredo(registro.mfa_segredo), dados.codigo
+    ):
         raise HTTPException(400, "Código MFA inválido")
     codigos = [secrets.token_hex(5).upper() for _ in range(8)]
     registro.codigos_recuperacao = [hash_token(c) for c in codigos]
     registro.mfa_ativo = True
-    await _auditar(session, request, usuario.email, "MFA_ATIVADO", True, {})
+    await _revogar_outras_sessoes(session, usuario)
+    await _auditar(session, request, usuario.email, "MFA_ATIVADO", True, {"troca": troca})
     await session.commit()
     return {
         "status": "ativo",
@@ -597,21 +768,36 @@ async def desativar_mfa(
     usuario: UsuarioAtualDep,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    # Auditoria S02: limite compartilhado por conta (Redis, atômico), como iniciar e confirmar.
+    limitar_mfa.aplicar(f"usuario:{usuario.id}")
     exigir_csrf(request, usuario)
     registro = await session.get(UsuarioOperacoes, usuario.id)
-    if not registro.mfa_ativo or not validar_totp(revelar_segredo(registro.mfa_segredo or ""), dados.codigo):
+    if not registro.mfa_ativo or not await consumir_totp(
+        session, registro, revelar_segredo(registro.mfa_segredo or ""), dados.codigo
+    ):
+        await _auditar(session, request, usuario.email, "MFA_DESATIV_NEGADO", False, {})
+        await session.commit()
         raise HTTPException(400, "Código MFA inválido")
     registro.mfa_ativo = False
     registro.mfa_segredo = None
     registro.mfa_segredo_versao = None
+    registro.mfa_segredo_pendente = None
+    registro.mfa_pendente_expira_em = None
+    registro.mfa_ultimo_passo = None
     registro.codigos_recuperacao = []
+    await _revogar_outras_sessoes(session, usuario)
     await _auditar(session, request, usuario.email, "MFA_DESATIVADO", True, {})
     await session.commit()
     return {"status": "desativado"}
 
 
 @router.post("/convites/aceitar", status_code=201)
-async def aceitar_convite(dados: AceitarConviteInput, session: AsyncSession = Depends(get_session)) -> dict:
+async def aceitar_convite(
+    dados: AceitarConviteInput,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    limitar_convite.aplicar(cliente_ip(request))
     agora = datetime.now(UTC)
     token_hash = hash_token(dados.token)
     await aplicar_contexto_autenticacao(session, "convite", token_hash)

@@ -12,17 +12,22 @@ RETENCAO_PENDENTE já usava em app/worker.py) -- evita reenviar e-mail e
 recriar linha a cada ciclo de manutenção enquanto o problema persiste.
 """
 
+import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.disponibilidade import coletar_disponibilidade
 from app.emailing import enviar_alerta_plataforma
 from app.models import AlertaSistema, EventoOperacional, RpiImportacao, RpiSyncEstado
 from app.queueing import status_fila
 from app.rpi.health import avaliar_saude_rpi
+from app.saude_backups import coletar_saude_backups, publicar_snapshot
 from app.settings import get_settings
+
+logger = logging.getLogger("ze_registra.alertas_plataforma")
 
 
 def _backup_mais_recente(diretorio: Path) -> datetime | None:
@@ -95,6 +100,50 @@ async def resolver_alerta_plataforma(session: AsyncSession, *, codigo: str, orga
         alerta.resolvido_em = agora
 
 
+async def _verificar_rotina_backups(session: AsyncSession, diretorio: Path) -> None:
+    """Painel de saúde dos backups (superadmin): consolida dump, envio externo,
+    simulado, cópia no PC e disco num instantâneo no Redis (a API não enxerga
+    backups/) e alerta quando alguma etapa está crítica. Falha aqui nunca
+    interrompe os demais alertas de plataforma."""
+    try:
+        saude = coletar_saude_backups(diretorio)
+        try:
+            # Painel de TV, item 3 (17/11/2026): disponibilidade do mês e incidentes,
+            # calculados dos jsonl que a sonda do host grava em backups/ e publicados
+            # no mesmo instantâneo. Falha aqui não pode derrubar a saúde dos backups.
+            saude["disponibilidade"] = coletar_disponibilidade(diretorio)
+        except Exception:
+            logger.exception("Falha ao calcular a disponibilidade do mês")
+        await publicar_snapshot(saude)
+        criticas = [etapa for etapa in saude["etapas"] if etapa["status"] == "critico"]
+        if criticas:
+            await registrar_alerta_plataforma(
+                session,
+                codigo="BACKUP_ROTINA",
+                severidade="critico",
+                mensagem="Rotina de backup com etapa crítica: "
+                + "; ".join(f"{etapa['nome']} ({etapa['detalhe']})" for etapa in criticas),
+                detalhes={"etapas": [etapa["chave"] for etapa in criticas]},
+            )
+        else:
+            await resolver_alerta_plataforma(session, codigo="BACKUP_ROTINA")
+        disco = next((etapa for etapa in saude["etapas"] if etapa["chave"] == "disco"), None)
+        if disco is not None and disco["status"] == "atencao":
+            # Acima do limite de atenção e abaixo do crítico (o crítico já entra em
+            # BACKUP_ROTINA): aviso para limpar pelo painel antes de faltar espaço.
+            await registrar_alerta_plataforma(
+                session,
+                codigo="DISCO_USO_ALTO",
+                severidade="aviso",
+                mensagem=f"Disco da VPS: {disco['detalhe']} Use a limpeza em Observabilidade.",
+                detalhes={"detalhe": disco["detalhe"]},
+            )
+        else:
+            await resolver_alerta_plataforma(session, codigo="DISCO_USO_ALTO")
+    except Exception:
+        logger.exception("Falha ao avaliar a saúde da rotina de backups")
+
+
 async def verificar_saude_plataforma(session: AsyncSession) -> None:
     """Tarefa de manutenção "plataforma.verificar_saude" (achado FASE6-9,
     04/09/2026) -- roda a cada ciclo horário de _loop_manutencao
@@ -158,6 +207,9 @@ async def verificar_saude_plataforma(session: AsyncSession) -> None:
         ultima_sincronizacao=ultima_sincronizacao,
         status_integridade=ultima_rpi.status_integridade if ultima_rpi else None,
         limite_atraso_horas=settings.rpi_stale_hours,
+        proxima_verificacao_em=estado_rpi.proxima_verificacao_em if estado_rpi else None,
+        heartbeat_em=estado_rpi.heartbeat_em if estado_rpi else None,
+        limite_heartbeat_segundos=max(60, getattr(settings, "rpi_sync_poll_seconds", 10) * 3),
     )
     # "processando" é uma sincronização em andamento -- estado transitório
     # normal, não é alertado nem tratado como resolução do que já estava
@@ -203,6 +255,7 @@ async def verificar_saude_plataforma(session: AsyncSession) -> None:
                 )
             else:
                 await resolver_alerta_plataforma(session, codigo="BACKUP_AUSENTE")
+        await _verificar_rotina_backups(session, Path(settings.backups_dir))
 
     desde = datetime.now(UTC) - timedelta(hours=24)
     metricas = (

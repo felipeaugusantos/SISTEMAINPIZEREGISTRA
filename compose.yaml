@@ -79,7 +79,11 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    # Achado 1 da auditoria de filas (07/10/2026): allkeys-lru podia descartar
+    # chaves da própria fila sob pressão de memória, perdendo trabalhos. Com
+    # noeviction o Redis rejeita novas escritas em vez de apagar jobs (falha
+    # visível, não silenciosa), e o maxmemory sobe para dar folga.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -114,7 +118,7 @@ services:
     environment:
       POSTGRES_DB: inpi
       POSTGRES_USER: inpi
-      POSTGRES_PASSWORD: inpi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-inpi}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:-inpi-app-local-change-me}
     ports:
       - "127.0.0.1:5432:5432"
@@ -133,7 +137,7 @@ services:
     command: ["/bin/true"]
     environment:
       APP_ENV: development
-      DATABASE_URL: postgresql+asyncpg://inpi:inpi@db:5432/inpi
+      DATABASE_URL: postgresql+asyncpg://inpi:${POSTGRES_PASSWORD:-inpi}@db:5432/inpi
       RUN_MIGRATIONS: "true"
       BOOTSTRAP_ADMIN: "false"
     depends_on:
@@ -149,7 +153,6 @@ services:
       RUN_MIGRATIONS: "false"
       BOOTSTRAP_ADMIN: "true"
       DATABASE_URL: postgresql+asyncpg://inpi_app:${APP_DB_PASSWORD:-inpi-app-local-change-me}@db:5432/inpi
-      MIGRATION_DATABASE_URL: postgresql+asyncpg://inpi:inpi@db:5432/inpi
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@zeregistra.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
@@ -160,6 +163,14 @@ services:
       SECURITY_MASTER_KEY_VERSION: ${SECURITY_MASTER_KEY_VERSION:-1}
       SECURITY_MASTER_KEY_PREVIOUS: ${SECURITY_MASTER_KEY_PREVIOUS:-}
       SECURITY_MASTER_KEY_PREVIOUS_VERSION: ${SECURITY_MASTER_KEY_PREVIOUS_VERSION:-0}
+      # Auditoria A12: valores do .env do host só chegam ao container se forem mapeados aqui.
+      GATEWAY_WEBHOOK_SECRET: ${GATEWAY_WEBHOOK_SECRET:-}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-}
+      STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT:-}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION:-us-east-1}
+      STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY:-}
+      STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY:-}
       ADMIN_FORCE_HTTPS: ${ADMIN_FORCE_HTTPS:-false}
       INTEGRATION_AUTH_ENABLED: ${INTEGRATION_AUTH_ENABLED:-false}
       INPI_INTEGRATION_TOKEN: ${INPI_INTEGRATION_TOKEN:-}
@@ -174,9 +185,20 @@ services:
       QUEUE_RETRY_BASE_SECONDS: ${QUEUE_RETRY_BASE_SECONDS:-5}
       QUEUE_RETRY_MAX_SECONDS: ${QUEUE_RETRY_MAX_SECONDS:-300}
       QUEUE_IDEMPOTENCY_TTL_SECONDS: ${QUEUE_IDEMPOTENCY_TTL_SECONDS:-86400}
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      OPENWA_BASE_URL: ${OPENWA_BASE_URL:-http://openwa:2785}
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_WEBHOOK_SECRET: ${OPENWA_WEBHOOK_SECRET:-}
+      OPENWA_SESSAO_VIGILANCIA: ${OPENWA_SESSAO_VIGILANCIA:-vigilancia}
+      OPENWA_SESSAO_PROSPECCAO: ${OPENWA_SESSAO_PROSPECCAO:-prospeccao}
       TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-127.0.0.1/32,::1/128,172.16.0.0/12,192.168.0.0/16}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8000}
       EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+      CONFIRMACAO_PESQUISA_EMAIL_ENABLED: ${CONFIRMACAO_PESQUISA_EMAIL_ENABLED:-false}
+      RELATORIO_LINK_TTL_HORAS: ${RELATORIO_LINK_TTL_HORAS:-168}
+      RECUPERACAO_PESQUISA_EMAIL_ENABLED: ${RECUPERACAO_PESQUISA_EMAIL_ENABLED:-false}
+      RECUPERACAO_CODIGO_MINUTOS: ${RECUPERACAO_CODIGO_MINUTOS:-15}
+      RECUPERACAO_CODIGO_MAX_TENTATIVAS: ${RECUPERACAO_CODIGO_MAX_TENTATIVAS:-5}
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-nao-responda@zeregistra.local}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Zé Registra}
       EQUIPE_ATENDIMENTO_EMAIL: ${EQUIPE_ATENDIMENTO_EMAIL:-}
@@ -300,11 +322,28 @@ services:
       SECURITY_MASTER_KEY_VERSION: ${SECURITY_MASTER_KEY_VERSION:-1}
       SECURITY_MASTER_KEY_PREVIOUS: ${SECURITY_MASTER_KEY_PREVIOUS:-}
       SECURITY_MASTER_KEY_PREVIOUS_VERSION: ${SECURITY_MASTER_KEY_PREVIOUS_VERSION:-0}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      STORAGE_S3_BUCKET: ${STORAGE_S3_BUCKET:-}
+      STORAGE_S3_ENDPOINT: ${STORAGE_S3_ENDPOINT:-}
+      STORAGE_S3_REGION: ${STORAGE_S3_REGION:-us-east-1}
+      STORAGE_S3_ACCESS_KEY: ${STORAGE_S3_ACCESS_KEY:-}
+      STORAGE_S3_SECRET_KEY: ${STORAGE_S3_SECRET_KEY:-}
       QUEUE_RETRY_BASE_SECONDS: ${QUEUE_RETRY_BASE_SECONDS:-5}
       QUEUE_RETRY_MAX_SECONDS: ${QUEUE_RETRY_MAX_SECONDS:-300}
       QUEUE_IDEMPOTENCY_TTL_SECONDS: ${QUEUE_IDEMPOTENCY_TTL_SECONDS:-86400}
+      WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
+      OPENWA_BASE_URL: ${OPENWA_BASE_URL:-http://openwa:2785}
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      OPENWA_WEBHOOK_SECRET: ${OPENWA_WEBHOOK_SECRET:-}
+      OPENWA_SESSAO_VIGILANCIA: ${OPENWA_SESSAO_VIGILANCIA:-vigilancia}
+      OPENWA_SESSAO_PROSPECCAO: ${OPENWA_SESSAO_PROSPECCAO:-prospeccao}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8000}
       EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
+      CONFIRMACAO_PESQUISA_EMAIL_ENABLED: ${CONFIRMACAO_PESQUISA_EMAIL_ENABLED:-false}
+      RELATORIO_LINK_TTL_HORAS: ${RELATORIO_LINK_TTL_HORAS:-168}
+      RECUPERACAO_PESQUISA_EMAIL_ENABLED: ${RECUPERACAO_PESQUISA_EMAIL_ENABLED:-false}
+      RECUPERACAO_CODIGO_MINUTOS: ${RECUPERACAO_CODIGO_MINUTOS:-15}
+      RECUPERACAO_CODIGO_MAX_TENTATIVAS: ${RECUPERACAO_CODIGO_MAX_TENTATIVAS:-5}
       EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-nao-responda@zeregistra.local}
       EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Zé Registra}
       SMTP_HOST: ${SMTP_HOST:-mailpit}

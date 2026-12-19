@@ -309,6 +309,7 @@ class LeadResponse(BaseModel):
     relatorios_completos_gerados: int = 0
     mensagens_portal_pendentes: int = 0
     processo_vinculado_pendente: bool = False
+    exclusao_pendente: bool = False
     pesquisas: list["PesquisaLeadResumo"] = Field(default_factory=list)
     criado_em: datetime
     atualizado_em: datetime
@@ -384,6 +385,28 @@ class PesquisaMarcaCriada(BaseModel):
     classe_nice: str | None = None
 
 
+class RecuperacaoAcessoPesquisaCreate(BaseModel):
+    email_corporativo: str = Field(
+        min_length=5,
+        max_length=254,
+        pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$",
+    )
+    marca: str = Field(min_length=2, max_length=200)
+
+    @field_validator("email_corporativo", "marca")
+    @classmethod
+    def remover_espacos_recuperacao(cls, valor: str) -> str:
+        return valor.strip()
+
+
+class RecuperacaoAcessoPesquisaConfirmar(RecuperacaoAcessoPesquisaCreate):
+    codigo: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class RecuperacaoAcessoPesquisaResposta(BaseModel):
+    detalhe: str
+
+
 class ClasseNiceCandidataResponse(BaseModel):
     codigo: str
     titulo: str
@@ -435,6 +458,7 @@ class QualidadeBaseResponse(BaseModel):
     total_processos_marca: int
     deposito_mais_antigo: date | None
     deposito_mais_recente: date | None
+    depositos_futuros: int = 0
     ocorrencias_sem_titulo: int
     ocorrencias_sem_situacao: int
     ocorrencias_sem_classe: int

@@ -230,12 +230,20 @@ function renderHistory(items) {
     ? items.map((item) => `<article><time datetime="${escapeHtml(item.criado_em)}">${dateTime.format(new Date(item.criado_em))}</time><strong>${escapeHtml(item.numero)}</strong><span>${escapeHtml(item.descricao)}</span><span>${escapeHtml(item.ator)}</span></article>`).join("")
     : '<div class="legal-empty">O histórico será formado por criações, alterações, entregas, escalonamentos e leituras.</div>';
 }
+const legalPager = window.ZRPagination?.create({
+  id: "legal", previous: "#legal-prev", next: "#legal-next", sizes: [20,50,100],
+  get: () => ({offset: legalState.offset, limit: legalState.pageSize}),
+  set: value => { legalState.offset = value.offset; legalState.pageSize = value.limit; },
+  load: () => loadDashboard(),
+
+});
 function renderPagination(pagination) {
   const nav = document.querySelector("#legal-pagination");
   nav.hidden = false;
   document.querySelector("#legal-page-summary").textContent = `Página ${pagination.pagina} de ${pagination.total_paginas} · ${pagination.total_clientes} cliente(s)`;
   document.querySelector("#legal-prev").disabled = !pagination.tem_anterior;
   document.querySelector("#legal-next").disabled = !pagination.tem_proxima;
+  legalPager?.update(pagination.total_clientes);
 }
 async function loadDashboard() {
   const [data, checklists, intakes] = await Promise.all([
@@ -546,6 +554,7 @@ document.querySelector("#legal-reprocess-preview").elements.regra_id.addEventLis
 
 document.querySelector("#legal-reprocess-confirm").addEventListener("submit", async (event) => {
   event.preventDefault();
+  const confirmForm = event.currentTarget;
   const preview = legalState.reprocessPreview;
   if (!preview?.quantidade) return;
   const data = Object.fromEntries(new FormData(event.currentTarget));
@@ -558,7 +567,7 @@ document.querySelector("#legal-reprocess-confirm").addEventListener("submit", as
   try {
     const result = await api("/v1/admin/juridico/motor/reprocessamento", { method: "POST", body: JSON.stringify(payload) });
     showMessage(`Reprocessamento concluído: ${result.avaliacoes_liberadas} avaliação(ões) liberada(s) e ${result.resultado_motor.prazos_sugeridos || 0} novo(s) prazo(s) sugerido(s).`, "success");
-    event.currentTarget.hidden = true;
+    confirmForm.hidden = true;
     document.querySelector("#legal-reprocess-result").hidden = true;
     legalState.reprocessPreview = null;
     await Promise.all([loadDashboard(), loadLegalPolicy(), loadGovernance()]);

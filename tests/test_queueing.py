@@ -1,7 +1,14 @@
 import json
 from types import SimpleNamespace
 
-from app.queueing import calcular_atraso_retry, descartar_falha, enfileirar, listar_falhas, reprocessar_falha
+from app.queueing import (
+    calcular_atraso_retry,
+    descartar_falha,
+    enfileirar,
+    liberar_idempotencia,
+    listar_falhas,
+    reprocessar_falha,
+)
 
 
 def test_backoff_da_fila_e_exponencial_e_limitado() -> None:
@@ -16,20 +23,14 @@ async def test_enfileiramento_idempotente_nao_duplica_job(monkeypatch) -> None:
             self.valores = {}
             self.jobs = []
 
-        async def set(self, chave, valor, *, nx, ex):
-            if nx and chave in self.valores:
-                return False
-            self.valores[chave] = valor
-            return True
-
-        async def get(self, chave):
-            return self.valores.get(chave)
-
-        async def rpush(self, _chave, valor):
-            self.jobs.append(valor)
-
-        async def hincrby(self, *_args):
-            return 1
+        async def eval(self, _script, _numkeys, chave, _fila, _metricas, com_chave, job_id, _ttl, job_json):
+            # Emula o script atômico: reserva de idempotência + RPUSH.
+            if com_chave == "1":
+                if chave in self.valores:
+                    return [0, self.valores[chave]]
+                self.valores[chave] = job_id
+            self.jobs.append(job_json)
+            return [1, job_id]
 
         async def aclose(self):
             return None
@@ -79,6 +80,16 @@ class _RedisFilaFalhas:
     async def hincrby(self, chave: str, campo: str, valor: int = 1) -> int:
         self.metricas[campo] = self.metricas.get(campo, 0) + valor
         return self.metricas[campo]
+
+    async def eval(self, _script: str, _numkeys: int, *args: str) -> int:
+        # Emula _LUA_REPROCESSAR_FALHA: LREM 1 da dead-letter + RPUSH na fila.
+        failed, queue, bruto, novo = args[0], args[1], args[2], args[3]
+        lista = self.listas.setdefault(failed, [])
+        if bruto in lista:
+            lista.remove(bruto)
+            self.listas.setdefault(queue, []).append(novo)
+            return 1
+        return 0
 
     async def aclose(self) -> None:
         return None
@@ -159,3 +170,58 @@ async def test_descartar_falha_remove_sem_reenfileirar(monkeypatch) -> None:
     assert resultado is True
     assert redis.listas["ze-registra:jobs:failed"] == []
     assert redis.listas["ze-registra:jobs"] == []
+
+
+# --- Achado 2 da auditoria (07/10/2026): promover retentativas atômico ---
+
+
+class _RedisRetry:
+    """Fake de ZSET (retry) + lista (fila) que emula o script Lua de promoção."""
+
+    def __init__(self, membros: dict[str, float]) -> None:
+        self.zset = dict(membros)
+        self.fila: list[str] = []
+
+    async def eval(self, _script: str, _numkeys: int, *args: str) -> int:
+        _retry, _queue, agora = args[0], args[1], float(args[2])
+        vencidos = [m for m, score in self.zset.items() if score <= agora]
+        for m in vencidos:
+            self.fila.append(m)
+            del self.zset[m]
+        return len(vencidos)
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_promover_retentativas_move_vencidos_para_a_fila() -> None:
+    from app.queueing import promover_retentativas
+
+    redis = _RedisRetry({"job-vencido": 100.0, "job-futuro": 10_000_000_000.0})
+    promovidos = await promover_retentativas(redis, agora=1000.0)
+
+    assert promovidos == 1
+    assert redis.fila == ["job-vencido"]
+    assert "job-vencido" not in redis.zset
+    assert "job-futuro" in redis.zset
+
+
+# Auditoria 2026-10-27: após a falha definitiva do job (dead-letter) a reserva
+# de idempotência precisa ser liberada, senão todo novo clique do usuário
+# recebe "duplicado" e a ação não roda mais naquele dia.
+async def test_liberar_idempotencia_remove_a_reserva_do_job_falho(monkeypatch) -> None:
+    class RedisFalso:
+        def __init__(self):
+            self.removidos = []
+
+        async def delete(self, *chaves):
+            self.removidos.extend(chaves)
+
+    redis = RedisFalso()
+    await liberar_idempotencia(redis, "prospeccao.triar_marca_prospect", "47:triagem_marca:2026-10-27")
+    assert redis.removidos == ["ze-registra:jobs:idempotency:prospeccao.triar_marca_prospect:47:triagem_marca:2026-10-27"]
+
+    # Sem chave de idempotência (job enfileirado sem dedupe) não há o que liberar.
+    redis2 = RedisFalso()
+    await liberar_idempotencia(redis2, "teste", "")
+    assert redis2.removidos == []

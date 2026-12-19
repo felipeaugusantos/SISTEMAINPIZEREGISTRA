@@ -16,7 +16,14 @@ from sqlalchemy.orm import selectinload
 
 from app.api.email_leads_config import config_email_leads, substituir_placeholders_organizacao
 from app.api.juridico import FUSO_BRASIL
-from app.auth import AcaoAdminDep, UsuarioAutenticado, exigir_permissao, exigir_qualquer_permissao, hash_ip
+from app.auth import (
+    AcaoAdminDep,
+    UsuarioAutenticado,
+    exigir_permissao,
+    exigir_qualquer_permissao,
+    fora_do_loop,
+    hash_ip,
+)
 from app.cadencia_email import processar_descadastro_cadencia, registrar_abertura
 from app.captcha import exigir_captcha
 from app.crm import (
@@ -47,6 +54,7 @@ from app.emailing import (
     erro_cota_diaria_email,
     listar_provedores_email,
 )
+from app.erros import erro_armazenamento
 from app.ia_sombra import enfileirar_qualificacao_ia_se_ativa
 from app.importacao_planilha import TAMANHO_MAXIMO_IMPORTACAO, ler_planilha, valor_coluna
 from app.malware_scan import escanear_upload_ou_rejeitar
@@ -81,6 +89,7 @@ from app.models import (
     PropostaComercial,
     QualificacaoIALead,
     RespostaEmailLead,
+    SolicitacaoExclusaoLead,
     SolicitacaoExclusaoPesquisa,
     StatusLead,
     SugestaoIALead,
@@ -92,6 +101,7 @@ from app.models import (
 from app.normalization import normalizar_numero_processo
 from app.proxy import cliente_ip
 from app.ratelimit import RateLimiter
+from app.relatorio_link import revogar_link_relatorio
 from app.relatorios import gerar_pdf_relatorio
 from app.schemas import (
     LeadCreate,
@@ -108,6 +118,7 @@ from app.storage import StorageError, local_root, read_bytes, save_bytes
 from app.tenancy import OrganizacaoPublicaDep
 from app.trademarks.analysis_workflow import EstadoAnalise, revisao_obrigatoria_pendente
 from app.trademarks.consolidated import analise_para_exibicao
+from app.uploads import DOCUMENTOS, validar_tipo_arquivo
 
 router = APIRouter(tags=["leads"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -252,6 +263,7 @@ def _filtros_lead(
     marketing: bool | None,
     arquivados: bool,
     prioridade: str | None = None,
+    risco: str | None = None,
 ) -> list:
     filtros = [Lead.organizacao_id == usuario.organizacao_id]
     filtros.append(Lead.arquivado_em.is_not(None) if arquivados else Lead.arquivado_em.is_(None))
@@ -270,11 +282,22 @@ def _filtros_lead(
                 exists(
                     select(PesquisaMarca.id).where(
                         PesquisaMarca.lead_id == Lead.id,
-                        PesquisaMarca.marca.ilike(termo, escape="\\"),
+                        or_(
+                            PesquisaMarca.marca.ilike(termo, escape="\\"),
+                            PesquisaMarca.atividade.ilike(termo, escape="\\"),
+                        ),
                     )
                 ),
             )
         )
+    if risco:
+        filtros.append(exists(select(PesquisaMarca.id).join(
+            AvaliacaoRiscoMarca, AvaliacaoRiscoMarca.pesquisa_id == PesquisaMarca.id,
+        ).where(
+            PesquisaMarca.lead_id == Lead.id,
+            PesquisaMarca.organizacao_id == usuario.organizacao_id,
+            AvaliacaoRiscoMarca.nivel == risco,
+        )))
     if status_lead:
         filtros.append(Lead.status == status_lead)
     if origem:
@@ -512,6 +535,7 @@ def _lead_response(
     pesquisas: list[PesquisaLeadResumo] | None = None,
     mensagens_portal_pendentes: int = 0,
     tem_processo_vinculado: bool = True,
+    exclusao_pendente: bool = False,
 ) -> LeadResponse:
     pesquisas = pesquisas or []
     dados = LeadResponse.model_validate(lead)
@@ -528,12 +552,15 @@ def _lead_response(
         dados.notas = None
         dados.tags = []
     dados.responsavel_nome = getattr(getattr(lead, "responsavel", None), "nome", None)
+    # Ignora registros antigos marcados como duplicados no histórico exibido.
+    pesquisas = [item for item in pesquisas if not item.duplicada]
     dados.total_pesquisas = len(pesquisas)
     dados.ultima_pesquisa = pesquisas[0] if pesquisas else None
     dados.ultima_pesquisa_em = pesquisas[0].criado_em if pesquisas else lead.criado_em
     dados.relatorios_completos_gerados = sum(item.relatorio_completo_gerado for item in pesquisas)
     dados.mensagens_portal_pendentes = mensagens_portal_pendentes
     dados.processo_vinculado_pendente = lead.fase in FASES_EXIGEM_PROCESSO_VINCULADO and not tem_processo_vinculado
+    dados.exclusao_pendente = exclusao_pendente
     dados.pesquisas = pesquisas
     logo_asset = lead.logo_cliente or {}
     dados.logo_cliente_url = f"/v1/admin/leads/{lead.id}/logo-cliente" if logo_asset.get("sha256") else None
@@ -770,6 +797,7 @@ async def importar_leads(
         raise HTTPException(400, "Arquivo vazio.")
     if len(conteudo) > TAMANHO_MAXIMO_IMPORTACAO:
         raise HTTPException(413, "Arquivo muito grande (máximo 5 MB).")
+    await escanear_upload_ou_rejeitar(conteudo)
     registros = ler_planilha(conteudo, arquivo.filename or "")
     if not registros:
         raise HTTPException(400, "Planilha vazia ou sem cabeçalho reconhecível. Inclua uma coluna 'nome'.")
@@ -896,7 +924,9 @@ async def listar_leads(
     data_fim: DataLead = None,
     marketing: bool | None = None,
     arquivados: bool = False,
+    ordenacao: Literal["recentes", "antigos", "nome"] = "recentes",
     prioridade: PrioridadeLead = None,
+    risco: Literal["baixo", "moderado", "alto", "critico"] | None = None,
 ) -> LeadListResponse:
     filtros = _filtros_lead(
         usuario,
@@ -909,6 +939,7 @@ async def listar_leads(
         marketing,
         arquivados,
         prioridade,
+        risco,
     )
 
     total = (await session.execute(select(func.count()).select_from(Lead).where(*filtros))).scalar_one()
@@ -921,7 +952,11 @@ async def listar_leads(
         select(Lead)
         .options(selectinload(Lead.responsavel))
         .where(*filtros)
-        .order_by(Lead.criado_em.desc(), Lead.id.desc())
+        .order_by(*{
+            "recentes": (Lead.criado_em.desc(), Lead.id.desc()),
+            "antigos": (Lead.criado_em.asc(), Lead.id.asc()),
+            "nome": (func.lower(Lead.nome).asc(), Lead.id.asc()),
+        }[ordenacao])
         .limit(limite)
         .offset(deslocamento)
     )
@@ -933,7 +968,10 @@ async def listar_leads(
         await session.execute(
             select(func.count())
             .select_from(PesquisaMarca)
-            .where(PesquisaMarca.organizacao_id == usuario.organizacao_id)
+            .where(
+                PesquisaMarca.organizacao_id == usuario.organizacao_id,
+                PesquisaMarca.duplicada.is_(False),
+            )
         )
     ).scalar_one()
     pesquisas_por_lead: dict[int, list[PesquisaLeadResumo]] = {}
@@ -948,6 +986,21 @@ async def listar_leads(
                     select(ProcessoMonitorado.lead_id).where(
                         ProcessoMonitorado.organizacao_id == usuario.organizacao_id,
                         ProcessoMonitorado.lead_id.in_(ids_exigem_processo),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    leads_com_exclusao_pendente: set[int] = set()
+    if ids:
+        leads_com_exclusao_pendente = set(
+            (
+                await session.execute(
+                    select(SolicitacaoExclusaoLead.lead_id).where(
+                        SolicitacaoExclusaoLead.organizacao_id == usuario.organizacao_id,
+                        SolicitacaoExclusaoLead.lead_id.in_(ids),
+                        SolicitacaoExclusaoLead.status == "pendente",
                     )
                 )
             )
@@ -1014,6 +1067,7 @@ async def listar_leads(
                 pesquisas_por_lead.get(item.id, []),
                 mensagens_pendentes_por_lead.get(item.id, 0),
                 item.id in leads_com_processo_vinculado,
+                item.id in leads_com_exclusao_pendente,
             )
             for item in itens
         ],
@@ -1254,6 +1308,33 @@ class MoverPesquisaInput(BaseModel):
         if bool(self.lead_id_destino) == bool(self.novo_cliente):
             raise ValueError("Informe o lead de destino ou os dados de um novo cliente, não os dois")
         return self
+
+
+@router.post("/v1/admin/pesquisas/{pesquisa_id}/relatorio-link/revogar")
+async def revogar_link_relatorio_publico(
+    pesquisa_id: str,
+    session: SessionDep,
+    usuario: LeadsManageDep,
+) -> dict:
+    """Desliga o link estável do relatório enviado no e-mail de confirmação.
+
+    O token HMAC de 15 minutos expira sozinho; o link estável só deixa de
+    valer por expiração própria ou por esta revogação explícita (o hash é
+    limpo, então o mesmo token nunca mais valida).
+    """
+    pesquisa = (
+        await session.execute(
+            select(PesquisaMarca).where(
+                PesquisaMarca.id == pesquisa_id,
+                PesquisaMarca.organizacao_id == usuario.organizacao_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if pesquisa is None:
+        raise HTTPException(status_code=404, detail="Pesquisa não encontrada")
+    revogar_link_relatorio(pesquisa)
+    await session.commit()
+    return {"pesquisa_id": pesquisa_id, "relatorio_link_ativo": False}
 
 
 @router.post("/v1/admin/pesquisas/{pesquisa_id}/mover-lead")
@@ -3009,12 +3090,14 @@ async def enviar_arquivo_documento_lead(
     conteudo = await arquivo.read()
     if len(conteudo) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Arquivo maior que 15 MB")
+    # Auditoria de seguranca (13/10/2026, item 15): tipo pelo conteudo real, nao pelo cabecalho do navegador.
+    tipo_real = validar_tipo_arquivo(arquivo.filename, conteudo, DOCUMENTOS)
     await escanear_upload_ou_rejeitar(conteudo)
     nome = f"{secrets.token_hex(12)}-{Path(arquivo.filename or 'arquivo').name}"
     try:
-        caminho = save_bytes(f"documentos-lead/{usuario.organizacao_id}/{lead_id}/{tipo}/{nome}", conteudo)
+        caminho = await fora_do_loop(save_bytes, f"documentos-lead/{usuario.organizacao_id}/{lead_id}/{tipo}/{nome}", conteudo)
     except StorageError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise erro_armazenamento(exc) from exc
     novo_hash = hashlib.sha256(conteudo).hexdigest()
     documento = (
         await session.execute(
@@ -3063,7 +3146,7 @@ async def enviar_arquivo_documento_lead(
         documento.assinado_ip_hash = None
         documento.assinado_por_cliente_id = None
     documento.caminho = caminho
-    documento.content_type = arquivo.content_type
+    documento.content_type = tipo_real
     documento.tamanho = len(conteudo)
     documento.arquivo_hash = novo_hash
     # O upload por si só já satisfaz o gate de avanço de fase
@@ -3853,6 +3936,8 @@ async def exportar_leads(
     data_fim: DataLead = None,
     marketing: bool | None = None,
     prioridade: PrioridadeLead = None,
+    risco: Literal["baixo", "moderado", "alto", "critico"] | None = None,
+    arquivados: bool = False,
 ) -> StreamingResponse:
     if not usuario.pode("leads.pii.view"):
         raise HTTPException(status_code=403, detail="Sem permissao para exportar dados de contato")
@@ -3865,8 +3950,9 @@ async def exportar_leads(
         data_inicio,
         data_fim,
         marketing,
-        False,
+        arquivados,
         prioridade,
+        risco,
     )
     leads = (
         (await session.execute(select(Lead).where(*filtros).order_by(Lead.criado_em.desc()).limit(5000)))
@@ -3948,6 +4034,8 @@ async def listar_emails_leads(
     data_fim: DataLead = None,
     marketing: bool | None = None,
     prioridade: PrioridadeLead = None,
+    risco: Literal["baixo", "moderado", "alto", "critico"] | None = None,
+    arquivados: bool = False,
 ) -> dict:
     """E-mails dos leads que batem com o filtro atual da tela, para copiar em lote
     (ex.: colar no campo "Para"/"Cco" do cliente de e-mail ao enviar uma proposta em
@@ -3963,8 +4051,9 @@ async def listar_emails_leads(
         data_inicio,
         data_fim,
         marketing,
-        False,
+        arquivados,
         prioridade,
+        risco,
     )
     emails = (
         (

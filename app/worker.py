@@ -2,10 +2,12 @@ import asyncio
 import json
 import logging
 from datetime import UTC, date, datetime, timedelta
+from uuid import uuid4
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.alertas_ativos import avaliar_alertas
 from app.alertas_plataforma import verificar_saude_plataforma
 from app.api.juridico import executar_motor_organizacao
 from app.api.versoes_sistema import lembrar_atualizacoes_pendentes
@@ -27,6 +29,8 @@ from app.ia_sombra import (
 )
 from app.imap_polling import verificar_respostas_email
 from app.juridico_comunicacao import agendar_resumos_juridicos_diarios, processar_saidas_email_juridico
+from app.mensageria import obter_provedor as obter_provedor_mensageria
+from app.mensageria import processar_fila as processar_fila_mensageria
 from app.models import (
     AlertaSistema,
     Lead,
@@ -40,14 +44,20 @@ from app.models import (
 )
 from app.queueing import (
     FAILED_KEY,
+    LEASE_RENOVACAO_SECONDS,
     MAX_ATTEMPTS,
     METRICS_KEY,
     PROCESSING_KEY,
     QUEUE_KEY,
-    agendar_retry,
     cliente_redis,
     enfileirar,
+    liberar_idempotencia,
+    liberar_lease,
+    mover_processando_para_falha,
+    mover_processando_para_retry,
     promover_retentativas,
+    recuperar_processando,
+    registrar_lease,
 )
 from app.request_context import definir_request_id, request_id_atual, restaurar_request_id
 from app.retencao import simular_retencao_leads
@@ -423,6 +433,8 @@ async def processar(tipo: str, payload: dict) -> None:
             await agendar_resumos_juridicos_diarios(session)
         elif tipo == "juridico.processar_comunicacoes":
             await processar_saidas_email_juridico(session)
+        elif tipo == "mensageria.processar_fila":
+            await processar_fila_mensageria(session, obter_provedor_mensageria())
         elif tipo == "cadencia.enviar_emails_pendentes":
             resultado = await processar_envios_cadencia_pendentes(session)
             # Achado 17.4: um alerta por organização, só com os números
@@ -687,58 +699,109 @@ async def processar(tipo: str, payload: dict) -> None:
             from app.models import ImportacaoCnpjRfb
 
             execucao_id = payload["execucao_id"]
+            # Token de posse (revisão do Codex, PR #172): este worker reivindica
+            # a execução. Toda escrita abaixo só vale se o token ainda bater --
+            # se a importação for declarada abandonada (token zerado) e outro
+            # worker assumir, este aqui é cercado e encerra no próximo checkpoint,
+            # evitando dois ETLs simultâneos sobre o mesmo cache/índice.
+            token = str(uuid4())
+            async with session_factory() as sessao_claim:
+                reivindicou = await sessao_claim.execute(
+                    update(ImportacaoCnpjRfb)
+                    .where(
+                        ImportacaoCnpjRfb.id == execucao_id,
+                        ImportacaoCnpjRfb.status.in_(("executando", "erro")),
+                    )
+                    .values(status="executando", worker_token=token, erro=None, concluido_em=None, progresso_em=datetime.now(UTC))
+                )
+                await sessao_claim.commit()
+            if reivindicou.rowcount == 0:
+                # Já concluída, cancelada ou assumida por outro worker: não roda.
+                logger.info("Importação do cache nacional %s não pôde ser reivindicada; ignorando.", execucao_id)
+                return
 
             async def _progresso(etapa: str, processados: int, validos: int) -> None:
                 async with session_factory() as sessao_progresso:
-                    execucao = await sessao_progresso.get(ImportacaoCnpjRfb, execucao_id)
-                    # Parada pela tela (30/09/2026): encerra no próximo checkpoint.
-                    if execucao is not None and execucao.status == "cancelado":
-                        raise ImportacaoInterrompida(execucao.status)
-                    if execucao is not None:
-                        # Uma nova tentativa da fila retomou: sai do "erro" da anterior.
-                        execucao.status = "executando"
-                        execucao.erro = None
-                        execucao.concluido_em = None
-                        execucao.etapa_atual = etapa
-                        if processados or validos:
-                            execucao.total_processados = processados
-                            execucao.total_validos = validos
-                        await sessao_progresso.commit()
+                    # Grava só se o token ainda é nosso: fecha a janela do
+                    # cancelamento (achado 5) E impede um worker cercado de
+                    # ressuscitar a execução (revisão do Codex). progresso_em
+                    # marca o avanço, para detectar travamento (achado 4).
+                    valores = {
+                        "etapa_atual": etapa,
+                        "progresso_em": datetime.now(UTC),
+                    }
+                    if processados or validos:
+                        valores["total_processados"] = processados
+                        valores["total_validos"] = validos
+                    resultado = await sessao_progresso.execute(
+                        update(ImportacaoCnpjRfb)
+                        .where(
+                            ImportacaoCnpjRfb.id == execucao_id,
+                            ImportacaoCnpjRfb.worker_token == token,
+                            ImportacaoCnpjRfb.status != "cancelado",
+                        )
+                        .values(**valores)
+                    )
+                    await sessao_progresso.commit()
+                    if resultado.rowcount == 0:
+                        # Cancelado pela tela ou cercado (abandono + novo worker).
+                        raise ImportacaoInterrompida("cercado")
 
             try:
                 resultado = await importar(
                     periodo=payload.get("periodo"), limite_linhas=payload.get("limite_linhas"), progresso=_progresso
                 )
             except ImportacaoInterrompida:
-                logger.info("Importação do cache nacional %s interrompida pela tela.", execucao_id)
+                logger.info("Importação do cache nacional %s interrompida (cancelada/cercada).", execucao_id)
                 return
             except Exception as exc:  # noqa: BLE001 - registra o erro na execução antes de propagar para o retry padrão da fila
                 # Achado (30/09/2026): o erro ia para a sessão principal, que não
                 # comita quando a exceção propaga -- a tela ficava "Em andamento"
-                # 0% em vez de "Falhou". Grava numa sessão própria.
+                # 0% em vez de "Falhou". Grava numa sessão própria, só se ainda
+                # for nosso token (não sobrescreve um cancelamento/novo worker).
                 async with session_factory() as sessao_erro:
-                    execucao = await sessao_erro.get(ImportacaoCnpjRfb, execucao_id)
-                    if execucao is not None and execucao.status != "cancelado":
-                        execucao.status = "erro"
-                        execucao.erro = f"Falha ao acessar a Receita Federal ou processar os arquivos: {exc}"[:4000]
-                        execucao.concluido_em = datetime.now(UTC)
-                        await sessao_erro.commit()
+                    await sessao_erro.execute(
+                        update(ImportacaoCnpjRfb)
+                        .where(ImportacaoCnpjRfb.id == execucao_id, ImportacaoCnpjRfb.worker_token == token)
+                        .values(
+                            status="erro",
+                            erro=f"Falha ao acessar a Receita Federal ou processar os arquivos: {exc}"[:4000],
+                            concluido_em=datetime.now(UTC),
+                        )
+                    )
+                    await sessao_erro.commit()
                 raise
-            execucao = await session.get(ImportacaoCnpjRfb, execucao_id)
-            # Parada pedida depois do último checkpoint prevalece (revisão do Codex, PR #161).
-            if execucao is not None and execucao.status != "cancelado":
-                execucao.status = "concluido"
-                execucao.periodo = resultado["periodo"]
-                execucao.etapa_atual = "Concluído"
-                execucao.total_processados = resultado["processados"]
-                execucao.total_validos = resultado["validos"]
-                execucao.concluido_em = datetime.now(UTC)
+            # Conclui só se ainda formos o dono (token bate).
+            await session.execute(
+                update(ImportacaoCnpjRfb)
+                .where(ImportacaoCnpjRfb.id == execucao_id, ImportacaoCnpjRfb.worker_token == token)
+                .values(
+                    status="concluido",
+                    periodo=resultado["periodo"],
+                    etapa_atual="Concluído",
+                    total_processados=resultado["processados"],
+                    total_validos=resultado["validos"],
+                    concluido_em=datetime.now(UTC),
+                )
+            )
         elif tipo == "prospeccao.importar_cache_enviado":
             # Pedido do usuário (30/09/2026): a Receita recusa a VPS; os arquivos
             # chegam por envio agendado e a importação dispara sozinha.
             from app.prospeccao_cache_rfb import disparar_importacao_de_arquivos_enviados
 
             await disparar_importacao_de_arquivos_enviados(session)
+        elif tipo == "prospeccao.reconciliar_campanhas":
+            # Auditoria A06: campanha "ativa" sem job (processo morreu entre gravar o status e enfileirar).
+            from app.prospeccao_reconciliacao import reconciliar_campanhas_ativas
+
+            redis_reconciliacao = cliente_redis()
+            try:
+                await reconciliar_campanhas_ativas(session, redis_reconciliacao)
+            finally:
+                await redis_reconciliacao.aclose()
+        elif tipo == "alertas.avaliar":
+            # Alertas ativos: avaliador por minuto, sem envio (ver app/alertas_ativos.py).
+            await avaliar_alertas(session)
         elif tipo == "plataforma.verificar_saude":
             # Achado FASE6-9 da auditoria (04/09/2026): fila de falhas, RPI
             # desatualizada e latência/erro de API viravam número num painel,
@@ -788,11 +851,14 @@ TAREFAS_MANUTENCAO_HORARIA: tuple[str, ...] = (
     "vigilancia.executar_semanal",
     "plataforma.verificar_saude",
     "prospeccao.importar_cache_enviado",
+    "prospeccao.reconciliar_campanhas",
     "atualizacoes.lembrar_pendentes",
     "feature_flags.avaliar_circuito",
 )
 INTERVALO_MANUTENCAO_HORARIA = timedelta(hours=1)
 INTERVALO_COMUNICACAO_JURIDICA = timedelta(minutes=1)
+INTERVALO_MENSAGERIA = timedelta(minutes=1)
+INTERVALO_ALERTAS_ATIVOS = timedelta(minutes=1)
 INTERVALO_ALTO_RENOME = timedelta(days=7)
 
 
@@ -817,16 +883,24 @@ async def _loop_fila_principal(redis) -> None:
     usuário: enriquecer_prospect, calcular_score etc)."""
     while True:
         await promover_retentativas(redis)
-        bruto = await redis.brpoplpush(QUEUE_KEY, PROCESSING_KEY, timeout=5)
+        # Auditoria A04: produtores usam RPUSH, então o consumo pela esquerda (BLMOVE) é FIFO; o par
+        # RPUSH + BRPOPLPUSH antigo era uma pilha e podia adiar tarefas antigas indefinidamente.
+        bruto = await redis.blmove(QUEUE_KEY, PROCESSING_KEY, 5, "LEFT", "LEFT")
         if not bruto:
             continue
+        # Auditoria A05: o lease prova a outros workers que esta tarefa está viva; é renovado enquanto roda.
+        renovador = None
+        try:
+            await registrar_lease(redis, bruto)
+            renovador = asyncio.create_task(_renovar_lease(redis, bruto))
+        except Exception:  # noqa: BLE001 - sem lease a tarefa ainda roda; só fica recuperável após o prazo
+            logger.exception("Falha ao registrar o lease da tarefa")
         try:
             job = json.loads(bruto)
             await processar_rastreado(job["tipo"], job.get("payload", {}), job.get("request_id"))
             await redis.lrem(PROCESSING_KEY, 1, bruto)
             await redis.hincrby(METRICS_KEY, "concluidos", 1)
         except Exception as exc:
-            await redis.lrem(PROCESSING_KEY, 1, bruto)
             try:
                 job = json.loads(bruto)
             except (TypeError, json.JSONDecodeError):
@@ -847,11 +921,70 @@ async def _loop_fila_principal(redis) -> None:
                     ensure_ascii=False,
                 )
             )
+            # A tarefa só sai de "em processamento" junto com a gravação no destino (atômico, ver
+            # app/queueing.py); se o destino recusar, ela fica recuperável em vez de sumir (A03).
             if job["tentativas"] < MAX_ATTEMPTS:
-                await agendar_retry(redis, job)
+                resultado = await mover_processando_para_retry(redis, bruto, job)
             else:
-                await redis.rpush(FAILED_KEY, json.dumps(job))
-                await redis.hincrby(METRICS_KEY, "falhas", 1)
+                resultado = await mover_processando_para_falha(redis, bruto, job)
+            if resultado < 0:
+                logger.error(
+                    json.dumps(
+                        {
+                            "event": "WORKER_JOB_DESTINATION_REJECTED",
+                            "job_id": job.get("id"),
+                            "job_type": job.get("tipo"),
+                            "detail": "retry/falha recusou a escrita; tarefa mantida em processamento",
+                        },
+                        ensure_ascii=False,
+                    )
+                )
+            elif resultado == 1 and job["tentativas"] >= MAX_ATTEMPTS and job.get("idempotency_key"):
+                # Falha definitiva (o job EFETIVAMENTE foi para a dead-letter --
+                # resultado 1; com 0 outro worker assumiu e a reserva segue
+                # válida). Sem isso a reserva de idempotência bloqueava novos
+                # disparos do usuário pelo TTL inteiro (24h) devolvendo
+                # "duplicado" sem executar nada (achado da auditoria 2026-10-27).
+                try:
+                    await liberar_idempotencia(redis, job["tipo"], job["idempotency_key"])
+                except Exception:  # noqa: BLE001 - falha aqui não pode derrubar o worker
+                    logger.warning(
+                        json.dumps(
+                            {
+                                "event": "WORKER_JOB_IDEMPOTENCY_RELEASE_FAILED",
+                                "job_id": job.get("id"),
+                                "job_type": job.get("tipo"),
+                            },
+                            ensure_ascii=False,
+                        ),
+                    )
+        finally:
+            if renovador is not None:
+                renovador.cancel()
+            try:
+                await liberar_lease(redis, bruto)
+            except Exception:  # noqa: BLE001 - lease órfão expira sozinho na próxima varredura
+                logger.warning("Falha ao liberar o lease da tarefa")
+
+
+async def _renovar_lease(redis, bruto: str) -> None:
+    """Mantém o lease da tarefa em andamento enquanto o processamento durar."""
+    while True:
+        await asyncio.sleep(LEASE_RENOVACAO_SECONDS)
+        try:
+            await registrar_lease(redis, bruto)
+        except Exception:  # noqa: BLE001 - uma renovação perdida não derruba a tarefa
+            logger.warning("Falha ao renovar o lease da tarefa")
+
+
+async def _loop_recuperacao(redis) -> None:
+    """Devolve à fila as tarefas de workers que morreram (lease vencido), sem tocar nas de workers vivos."""
+    while True:
+        await asyncio.sleep(LEASE_RENOVACAO_SECONDS)
+        try:
+            await recuperar_processando(redis)
+        except Exception:  # noqa: BLE001
+            logger.exception("Falha na varredura de tarefas órfãs")
 
 
 async def _atualizar_heartbeat_worker() -> None:
@@ -909,14 +1042,38 @@ async def _loop_comunicacao_juridica(redis) -> None:
         await asyncio.sleep(10)
 
 
+async def _loop_mensageria(redis) -> None:
+    """Processa a fila de mensagens (WhatsApp) a cada minuto; fica inerte enquanto estiver desligada."""
+    proxima_execucao = datetime.now(UTC)
+    while True:
+        if datetime.now(UTC) >= proxima_execucao:
+            await _executar_tarefa_manutencao(redis, "mensageria.processar_fila")
+            proxima_execucao = datetime.now(UTC) + INTERVALO_MENSAGERIA
+        await asyncio.sleep(10)
+
+
+async def _loop_alertas_ativos(redis) -> None:
+    """Avalia os alertas ativos a cada minuto; inerte enquanto ALERTAS_ATIVOS_ENABLED estiver desligado."""
+    proxima_execucao = datetime.now(UTC)
+    while True:
+        if datetime.now(UTC) >= proxima_execucao:
+            await _executar_tarefa_manutencao(redis, "alertas.avaliar")
+            proxima_execucao = datetime.now(UTC) + INTERVALO_ALERTAS_ATIVOS
+        await asyncio.sleep(10)
+
+
 async def main() -> None:
     redis = cliente_redis()
-    # Recupera trabalhos que ficaram em processamento apos encerramento abrupto.
-    while await redis.llen(PROCESSING_KEY):
-        bruto_pendente = await redis.rpop(PROCESSING_KEY)
-        if bruto_pendente:
-            await redis.lpush(QUEUE_KEY, bruto_pendente)
-    await asyncio.gather(_loop_fila_principal(redis), _loop_manutencao(redis), _loop_comunicacao_juridica(redis))
+    # Só recupera o que está com lease vencido (A05): outro worker vivo não perde a tarefa que está rodando.
+    await recuperar_processando(redis)
+    await asyncio.gather(
+        _loop_fila_principal(redis),
+        _loop_recuperacao(redis),
+        _loop_manutencao(redis),
+        _loop_comunicacao_juridica(redis),
+        _loop_mensageria(redis),
+        _loop_alertas_ativos(redis),
+    )
 
 
 if __name__ == "__main__":

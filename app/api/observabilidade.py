@@ -8,10 +8,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.saas import exigir_superadmin
 from app.auditing import criar_evento_auditoria
 from app.auth import UsuarioAutenticado, exigir_permissao, hash_ip
 from app.database import engine, get_session
 from app.feature_flags import obter_flag
+from app.manutencao_limpeza import LimpezaJaSolicitada, ler_estado, solicitar_limpeza
 from app.models import (
     EventoAuditoria,
     EventoOperacional,
@@ -26,13 +28,17 @@ from app.models import (
 )
 from app.proxy import cliente_ip
 from app.queueing import descartar_falha, listar_falhas, reprocessar_falha, status_fila
+from app.ratelimit import RateLimiter
 from app.rpi.health import avaliar_saude_rpi
+from app.saude_backups import ler_snapshot
 from app.security_ext import proteger_segredo
 from app.settings import get_settings
 
 router = APIRouter(prefix="/v1/admin", tags=["observabilidade"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 TechDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("production.view"))]
+SuperAdminDep = Annotated[UsuarioAutenticado, Depends(exigir_superadmin)]
+_limitar_limpeza = RateLimiter(limite=3, janela_segundos=3600, escopo="limpeza-disco")
 
 
 class ClicksignConfigInput(BaseModel):
@@ -213,6 +219,9 @@ async def obter_observabilidade(session: SessionDep, usuario: TechDep) -> dict:
         ultima_sincronizacao=ultima_sincronizacao,
         status_integridade=ultima.status_integridade if ultima else None,
         limite_atraso_horas=settings.rpi_stale_hours,
+        proxima_verificacao_em=estado.proxima_verificacao_em if estado else None,
+        heartbeat_em=estado.heartbeat_em if estado else None,
+        limite_heartbeat_segundos=max(60, settings.rpi_sync_poll_seconds * 3),
     )
     metricas = (
         await session.execute(
@@ -519,6 +528,104 @@ async def _emails_rejeitados_24h(session: AsyncSession) -> list[dict]:
     ]
 
 
+@router.get("/observabilidade/saude-backups")
+async def saude_backups(_usuario: SuperAdminDep) -> dict:
+    """Saúde da rotina de backups (dump, envio externo, simulado, cópia no PC e
+    disco). Exclusivo do superadmin da plataforma: o estado da infraestrutura
+    não deve aparecer para escritórios clientes (white-label). Lê o instantâneo
+    que o worker publica no Redis (app/saude_backups.py)."""
+    snapshot = await ler_snapshot()
+    if snapshot is None:
+        return {
+            "disponivel": False,
+            "motivo": "Ainda não há leitura da rotina de backups (o worker publica a cada hora).",
+        }
+    return {"disponivel": True, **snapshot}
+
+
+@router.get("/observabilidade/limpeza")
+async def estado_limpeza(_usuario: SuperAdminDep) -> dict:
+    """Quanto cada categoria de lixo ocupa e o resultado da última limpeza.
+    Exclusivo do superadmin; dados publicados pelo script do host
+    (docker/manutencao-limpeza.sh) no Redis -- ver app/manutencao_limpeza.py."""
+    return await ler_estado()
+
+
+@router.post("/observabilidade/limpeza/solicitar", status_code=202)
+async def solicitar_limpeza_disco(request: Request, session: SessionDep, usuario: SuperAdminDep) -> dict:
+    """Pede a limpeza de disco. A API só enfileira o pedido: quem executa é o
+    script do host, com uma lista fixa de operações (nunca volumes, backups,
+    uploads nem `prune -a`). Auditado e limitado a poucos pedidos por hora."""
+    _limitar_limpeza.aplicar(f"usuario:{usuario.id}")
+    try:
+        pedido = await solicitar_limpeza(usuario.email)
+    except LimpezaJaSolicitada:
+        raise HTTPException(409, "Já existe uma limpeza solicitada ou em andamento.") from None
+    session.add(
+        EventoAuditoria(
+            organizacao_id=usuario.organizacao_id,
+            actor_id=usuario.id,
+            ator=usuario.ator,
+            acao="solicitar_limpeza"[:20],
+            recurso=f"limpeza_disco:{pedido['id']}"[:180],
+            sucesso=True,
+            status_http=202,
+            ip_hash=hash_ip(cliente_ip(request)),
+            detalhes={},
+        )
+    )
+    await session.commit()
+    return {"solicitado": True, "id": pedido["id"]}
+
+
+@router.get("/observabilidade/series")
+async def series_operacionais(
+    session: SessionDep,
+    usuario: TechDep,
+    horas: Annotated[int, Query(ge=1, le=168)] = 24,
+) -> dict:
+    """Série por hora (requisições, erros, latência média e p95) para os gráficos
+    do dashboard. Horas sem tráfego voltam zeradas para o eixo X ficar contínuo."""
+    _exigir_acesso_tech(usuario)
+    agora = datetime.now(UTC)
+    ultima_hora = agora.replace(minute=0, second=0, microsecond=0)
+    primeira_hora = ultima_hora - timedelta(hours=horas - 1)
+    hora = func.date_trunc("hour", EventoOperacional.criado_em)
+    linhas = (
+        await session.execute(
+            select(
+                hora,
+                func.count(),
+                func.sum(case((EventoOperacional.sucesso.is_(False), 1), else_=0)),
+                func.avg(EventoOperacional.duracao_ms),
+                func.percentile_cont(0.95).within_group(EventoOperacional.duracao_ms),
+            )
+            .where(EventoOperacional.criado_em >= primeira_hora)
+            .group_by(hora)
+            .order_by(hora)
+        )
+    ).all()
+    por_hora: dict[datetime, tuple] = {}
+    for instante, requisicoes, erros, media, p95 in linhas:
+        if instante.tzinfo is None:
+            instante = instante.replace(tzinfo=UTC)
+        por_hora[instante.astimezone(UTC)] = (requisicoes, erros, media, p95)
+    pontos = []
+    for deslocamento in range(horas):
+        instante = primeira_hora + timedelta(hours=deslocamento)
+        requisicoes, erros, media, p95 = por_hora.get(instante, (0, 0, 0, 0))
+        pontos.append(
+            {
+                "hora": instante.isoformat(),
+                "requisicoes": int(requisicoes or 0),
+                "erros": int(erros or 0),
+                "latencia_media_ms": round(float(media or 0), 1),
+                "latencia_p95_ms": round(float(p95 or 0), 1),
+            }
+        )
+    return {"horas": horas, "gerado_em": agora, "pontos": pontos}
+
+
 @router.get("/observabilidade/painel-tecnico")
 async def painel_tecnico(session: SessionDep, usuario: TechDep) -> dict:
     _exigir_acesso_tech(usuario)
@@ -535,31 +642,38 @@ async def painel_tecnico(session: SessionDep, usuario: TechDep) -> dict:
         await session.execute(select(FeatureFlag).where(FeatureFlag.ativo.is_(True)).order_by(FeatureFlag.codigo))
     ).scalars().all()
 
-    desde_organizacoes = agora - timedelta(hours=24)
-    linhas_organizacoes = (
-        await session.execute(
-            select(
-                FeatureFlagEvento.organizacao_id,
-                Organizacao.nome,
-                FeatureFlag.codigo,
-                func.count(),
+    # Nomes de organizações afetadas são dado cross-tenant: só o superadmin da
+    # plataforma recebe esta lista (auditoria de segurança de 13/10/2026). Para
+    # os demais a chave vem None e o painel oculta a seção.
+    organizacoes_afetadas: list[dict] | None = None
+    if usuario.superadmin:
+        desde_organizacoes = agora - timedelta(hours=24)
+        linhas_organizacoes = (
+            await session.execute(
+                select(
+                    FeatureFlagEvento.organizacao_id,
+                    Organizacao.nome,
+                    FeatureFlag.codigo,
+                    func.count(),
+                )
+                .join(Organizacao, Organizacao.id == FeatureFlagEvento.organizacao_id)
+                .join(FeatureFlag, FeatureFlag.id == FeatureFlagEvento.feature_flag_id)
+                .where(
+                    FeatureFlagEvento.tipo.in_(("erro", "falha_integracao")),
+                    FeatureFlagEvento.criado_em >= desde_organizacoes,
+                )
+                .group_by(FeatureFlagEvento.organizacao_id, Organizacao.nome, FeatureFlag.codigo)
             )
-            .join(Organizacao, Organizacao.id == FeatureFlagEvento.organizacao_id)
-            .join(FeatureFlag, FeatureFlag.id == FeatureFlagEvento.feature_flag_id)
-            .where(
-                FeatureFlagEvento.tipo.in_(("erro", "falha_integracao")),
-                FeatureFlagEvento.criado_em >= desde_organizacoes,
+        ).all()
+        por_organizacao: dict[int, dict] = {}
+        for organizacao_id, nome, codigo_flag, total in linhas_organizacoes:
+            item = por_organizacao.setdefault(
+                organizacao_id,
+                {"organizacao_id": organizacao_id, "organizacao_nome": nome, "eventos": 0, "flags": []},
             )
-            .group_by(FeatureFlagEvento.organizacao_id, Organizacao.nome, FeatureFlag.codigo)
-        )
-    ).all()
-    organizacoes_afetadas: dict[int, dict] = {}
-    for organizacao_id, nome, codigo_flag, total in linhas_organizacoes:
-        item = organizacoes_afetadas.setdefault(
-            organizacao_id, {"organizacao_id": organizacao_id, "organizacao_nome": nome, "eventos": 0, "flags": []}
-        )
-        item["eventos"] += total
-        item["flags"].append({"codigo": codigo_flag, "eventos": total})
+            item["eventos"] += total
+            item["flags"].append({"codigo": codigo_flag, "eventos": total})
+        organizacoes_afetadas = sorted(por_organizacao.values(), key=lambda item: -item["eventos"])
 
     ultimo_deploy_item = (
         await session.execute(
@@ -598,7 +712,7 @@ async def painel_tecnico(session: SessionDep, usuario: TechDep) -> dict:
             }
             for flag in flags
         ],
-        "organizacoes_afetadas": sorted(organizacoes_afetadas.values(), key=lambda item: -item["eventos"]),
+        "organizacoes_afetadas": organizacoes_afetadas,
         "ultimo_deploy": (
             {
                 "versao_id": ultimo_deploy_item.id,

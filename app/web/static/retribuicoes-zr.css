@@ -1,0 +1,9 @@
+/* Modernização visual Zé Registra -- Retribuições (admin-retribuicoes.html, módulo Financeiro).
+   Complementa financeiro-zr.css com a tabela e o alerta próprios da tela. Somente CSS, escopado à seção;
+   estrutura, IDs, colunas, status e ações intactos. O neon (--zr-neon) vem de financeiro-zr.css só em botão primário. */
+[data-admin-section="finance"] .retribuicao-alert { border-radius: var(--radius); }
+[data-admin-section="finance"] .retribuicao-table-scroll { border: 1px solid var(--zr-line); border-radius: var(--radius); background: #fff; }
+[data-admin-section="finance"] table.retribuicao-table th { background: var(--zr-smoke); color: var(--zr-green-dark); border-bottom-color: var(--zr-line); }
+[data-admin-section="finance"] table.retribuicao-table td { border-bottom-color: var(--zr-line); }
+[data-admin-section="finance"] table.retribuicao-table tbody tr:hover { background: var(--zr-mint); }
+[data-admin-section="finance"] .ret-key, [data-admin-section="finance"] .ret-fase { color: var(--zr-text2); }

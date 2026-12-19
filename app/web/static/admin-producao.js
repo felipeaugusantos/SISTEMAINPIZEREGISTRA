@@ -32,20 +32,34 @@ function renderAudit(items) {
     : `<tr><td colspan="5">Nenhum evento administrativo registrado.</td></tr>`;
 }
 
+const auditPager = window.ZRPagination?.create({
+  id: "audit", previous: "#audit-prev", next: "#audit-next", sizes: [10,20,50,100],
+  get: () => ({offset: auditState.offset, limit: auditState.pageSize}),
+  set: value => { auditState.offset = value.offset; auditState.pageSize = value.limit; },
+  load: () => loadProduction(),
+
+});
 function renderAuditPagination(data) {
   const totalPages = Math.max(1, Math.ceil(data.auditoria_total / auditState.pageSize));
   const currentPage = Math.floor(data.auditoria_deslocamento / auditState.pageSize) + 1;
   document.querySelector("#audit-page-summary").textContent = `Página ${currentPage} de ${totalPages} · ${data.auditoria_total} evento${data.auditoria_total === 1 ? "" : "s"}`;
   document.querySelector("#audit-prev").disabled = data.auditoria_deslocamento === 0;
   document.querySelector("#audit-next").disabled = data.auditoria_deslocamento + data.auditoria.length >= data.auditoria_total;
+  auditPager?.update(data.auditoria_total);
 }
 
 function render(data) {
   document.querySelector("#production-environment").textContent = data.ambiente;
+  // R15: toda leitura indica fonte, período e atualização, e distingue zero
+  // real de sem amostra (0 requisições monitoradas não significa 0% de erro
+  // nem 0 ms; significa ausência de amostras no período).
+  const semAmostra = Number(data.requisicoes_24h) === 0;
   document.querySelector("#metric-requests").textContent = data.requisicoes_24h;
-  document.querySelector("#metric-errors").textContent = percent(data.taxa_erros_24h);
-  document.querySelector("#metric-duration").textContent = `${Math.round(data.duracao_media_ms_24h)} ms`;
+  document.querySelector("#metric-errors").textContent = semAmostra ? "sem amostra" : percent(data.taxa_erros_24h);
+  document.querySelector("#metric-duration").textContent = semAmostra ? "sem amostra" : `${Math.round(data.duracao_media_ms_24h)} ms`;
   document.querySelector("#metric-divergence").textContent = percent(data.taxa_divergencia);
+  document.querySelector("#metrics-caption").textContent =
+    `Fonte: telemetria da Observabilidade · Período: últimas 24 horas · Atualizado em ${new Date().toLocaleString("pt-BR")}. Detalhes e gráficos em Observabilidade.${semAmostra ? " Sem requisições monitoradas no período: taxa e tempo médio não têm amostra para cálculo." : ""}`;
   document.querySelector("#metric-versions").textContent = data.relatorios_versionados;
   document.querySelector("#metric-versioned-reports").textContent = data.pesquisas_com_versao;
   renderAudit(data.auditoria);
@@ -106,6 +120,7 @@ function renderAvisos(avisos) {
 }
 
 async function loadAvisos() {
+  if (!avisosList || !avisosResumo) return;
   const response = await fetch("/v1/admin/producao/avisos");
   if (!response.ok) return;
   renderAvisos(await response.json());
@@ -162,7 +177,7 @@ avisoForm?.addEventListener("submit", async (event) => {
 fetch("/v1/auth/me").then(async (response) => {
   if (!response.ok) return;
   const user = await response.json();
-  if (user.superadmin) avisoForm.hidden = false;
+  if (user.superadmin && avisoForm) avisoForm.hidden = false;
 });
 
 loadAvisos().catch(() => {});

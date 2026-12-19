@@ -3,15 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/static/operations-list.css?v=2" />
     <meta name="robots" content="noindex,nofollow" />
     <title>Painel de leads — Zé Registra</title>
-    <link rel="stylesheet" href="/static/styles.css?v=67" />
+    <link rel="stylesheet" href="/static/styles.css?v=73" />
     <link rel="stylesheet" href="/static/ze-brand.css?v=1" />
-    <link rel="stylesheet" href="/static/admin-leads.css?v=33" />
-    <!-- Compatibilidade com validadores legados: /static/admin-leads.css?v=12 -->
-    <script src="/static/admin-shell.js?v=56" defer></script>
-    <script src="/static/lead-dialog.js?v=8" defer></script>
-    <script src="/static/admin-leads.js?v=76" defer></script>
+    <link rel="stylesheet" href="/static/admin-leads.css?v=20" />
+    <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
+  <link rel="stylesheet" href="/static/crm-leads-zr.css?v=1" />
+    <!-- Compatibilidade com validadores legados: /static/admin-leads.css?v=15 -->
+    <script src="/static/admin-shell.js?v=62" defer></script>
+    <script src="/static/lead-dialog.js?v=18" defer></script>
+    <script src="/static/operations-views.js?v=1" defer></script>
+    <script src="/static/admin-leads.js?v=88" defer></script>
   </head>
   <body class="admin-body ze-brand-theme" data-admin-section="leads">
     <header class="topbar">
@@ -81,6 +85,18 @@
         </p>
       </section>
 
+      <section id="lead-saved-views" class="operations-views" aria-labelledby="lead-views-title">
+        <h2 id="lead-views-title">Visões salvas</h2>
+        <p>Preferências deste usuário e organização, neste navegador. Não inclua dados de clientes no nome. O texto da busca não é salvo.</p>
+        <div class="operations-view-controls">
+          <label>Visão <select data-views-list aria-label="Visão salva"></select></label>
+          <button type="button" class="secondary-button" data-view-action="apply">Aplicar visão</button>
+          <label>Nome da visão <input data-view-name maxlength="60" autocomplete="off"></label>
+          <button type="button" class="secondary-button" data-view-action="save">Salvar nova visão</button>
+          <button type="button" class="secondary-button" data-view-action="rename">Renomear</button>
+          <button type="button" class="secondary-button" data-view-action="delete">Excluir visão</button>
+        </div><p data-views-status role="status"></p>
+      </section>
       <form id="lead-filters" class="admin-filters">
         <label>
           <span>Buscar lead</span>
@@ -101,20 +117,37 @@
         </label>
         <label><span>Responsável</span><select id="lead-owner-filter"><option value="">Todos</option></select></label>
         <label><span>Origem</span><select id="lead-origin-filter"><option value="">Todas</option><option value="relatorio">Relatório</option><option value="processo">Processo</option><option value="resultados">Resultados</option><option value="geral">Contato geral</option><option value="landing">Página de captação</option><option value="importacao">Importação em lote</option><option value="prospeccao">Radar de Prospecção</option><option value="operador">Cadastro manual</option></select></label>
-        <label><span>Desde</span><input id="lead-date-start" type="date" /></label>
-        <label><span>Até</span><input id="lead-date-end" type="date" /></label>
+        <label><span>Contato criado desde</span><input id="lead-date-start" type="date" /></label>
+        <label><span>Contato criado até</span><input id="lead-date-end" type="date" /></label>
         <label><span>Marketing</span><select id="lead-marketing-filter"><option value="">Todos</option><option value="true">Autorizado</option><option value="false">Não autorizado</option></select></label>
+        <label><span>Contatos com pesquisa de risco</span><select id="lead-risk-filter"><option value="">Todos</option><option value="baixo">Baixo</option><option value="moderado">Moderado</option><option value="alto">Alto</option><option value="critico">Crítico</option></select></label>
+        <label><span>Ordenar por</span><select id="lead-sort"><option value="recentes">Criação do contato (mais recentes)</option><option value="antigos">Criação do contato (mais antigos)</option><option value="nome">Nome do contato</option></select></label>
         <button class="primary-button" type="submit">Filtrar</button>
         <button id="clear-lead-filters" class="secondary-button" type="button">Limpar filtros</button>
       </form>
 
+      <div id="lead-active-filters" class="operations-active-filters" role="group" aria-label="Filtros ativos"></div>
       <div id="admin-message" class="status-message" role="status"></div>
       <section id="deletion-requests" class="overview-section deletion-requests-section" hidden>
         <header>
           <div><p class="eyebrow">Aprovação administrativa</p><h2>Solicitações de exclusão</h2></div>
           <span id="deletion-request-count">0 pendentes</span>
+          <button type="button" id="deletion-requests-toggle" class="secondary-button" aria-expanded="false" aria-controls="deletion-requests-body">Ver fila de aprovações</button>
         </header>
+        <div id="deletion-requests-body" hidden>
+        <div class="deletion-filter-bar">
+          <label><span>Situação</span><select id="deletion-filter-status"><option value="pendente">Pendentes</option><option value="executada">Excluídas</option><option value="rejeitada">Rejeitadas</option><option value="">Todas</option></select></label>
+          <label><span>Buscar</span><input id="deletion-filter-busca" type="search" maxlength="100" placeholder="Marca, solicitante ou motivo" autocomplete="off"></label>
+        </div>
+        <div id="deletion-request-bulk" class="deletion-bulk-bar" hidden>
+          <label><input id="deletion-select-all" type="checkbox"> <span id="deletion-select-all-label">Selecionar todas</span></label>
+          <span id="deletion-selected-count">0 selecionadas</span>
+          <button id="deletion-bulk-reject" class="secondary-button" type="button" disabled>Rejeitar selecionadas</button>
+          <button id="deletion-bulk-approve" class="danger-button" type="button" disabled>Aprovar selecionadas</button>
+        </div>
         <div id="deletion-request-list" class="learning-review-list"></div>
+        <button id="deletion-load-more" class="secondary-button" type="button" hidden>Carregar mais</button>
+        </div>
       </section>
       <section class="lead-view-toolbar" aria-label="Visualização dos resultados">
         <div class="lead-view-switch" role="group" aria-label="Agrupar resultados">
@@ -149,15 +182,20 @@
         </table>
       </div>
       <nav class="lead-pagination" aria-label="Paginação dos leads">
-        <label>Por página <select id="lead-page-size"><option>20</option><option selected>50</option><option>100</option></select></label>
+        <label>Contatos por página <select id="lead-page-size"><option>20</option><option selected>50</option><option>100</option><option>200</option></select></label>
         <span id="lead-page-summary">0 resultados</span>
+        <button id="lead-first" class="secondary-button" type="button">Primeira</button>
+        <label>Página <input id="lead-page-number" type="number" min="1" value="1" inputmode="numeric" /></label>
+        <span id="lead-page-count">de 1</span>
+        <button id="lead-go" class="secondary-button" type="button">Ir</button>
         <button id="lead-prev" class="secondary-button" type="button">Anterior</button>
         <button id="lead-next" class="secondary-button" type="button">Próxima</button>
+        <button id="lead-last" class="secondary-button" type="button">Última</button>
       </nav>
     </main>
 
     <section id="lead-workspace" aria-label="Detalhes do lead">
-    <dialog id="lead-dialog" class="lead-dialog">
+    <dialog id="lead-dialog" class="lead-dialog" aria-labelledby="lead-dialog-title">
       <div class="lead-dialog-frame">
         <header><div><p class="eyebrow">Oportunidade</p><h2 id="lead-dialog-title">Lead</h2></div><button class="dialog-close" type="button" aria-label="Fechar">×</button></header>
         <div id="lead-dialog-content" class="lead-dialog-content"></div>
@@ -171,10 +209,38 @@
         <div><button class="secondary-button" value="cancel">Cancelar</button><button id="confirm-archive" class="danger-button" value="confirm">Arquivar</button></div>
       </form>
     </dialog>
+    <dialog id="discard-dialog" class="confirm-dialog" aria-labelledby="discard-title">
+      <form id="discard-form" novalidate>
+        <h2 id="discard-title">Descartar oportunidade?</h2>
+        <p id="discard-description">A oportunidade será marcada como perdida e o motivo fica registrado. O contato continua cadastrado; esta ação não exclui nem arquiva o contato.</p>
+        <label>Motivo da perda
+          <select id="discard-motivo" name="motivo_perda" required aria-describedby="discard-message">
+            <option value="">Selecione…</option>
+            <option value="preco">Preço / orçamento</option>
+            <option value="concorrente">Escolheu concorrente</option>
+            <option value="sem_resposta">Sem resposta do cliente</option>
+            <option value="fora_perfil">Fora do perfil / inviável</option>
+            <option value="outro">Outro</option>
+          </select>
+        </label>
+        <label>Detalhe (opcional)
+          <input id="discard-detalhe" name="motivo_perda_detalhe" maxlength="500" placeholder="Ex.: fechou com concorrente X" />
+        </label>
+        <div id="discard-message" class="status-message" role="alert" hidden></div>
+        <div>
+          <button id="cancel-discard" class="secondary-button" type="button">Cancelar</button>
+          <button id="confirm-discard" class="danger-button" type="submit">Descartar oportunidade</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="research-delete-dialog" class="confirm-dialog">
       <form id="research-delete-form">
         <h2 id="research-delete-title">Excluir pesquisa?</h2>
         <p id="research-delete-description"></p>
+        <div id="research-delete-preview" class="research-delete-preview" hidden>
+          <strong id="research-delete-preview-title"></strong>
+          <ul id="research-delete-preview-list"></ul>
+        </div>
         <label>Motivo ou observação
           <textarea name="motivo" minlength="3" maxlength="1000" required></textarea>
         </label>
@@ -192,11 +258,14 @@
       <form id="research-move-form">
         <h2>Mover pesquisa para outro cliente</h2>
         <p id="research-move-description"></p>
-        <label class="research-move-option"><input type="radio" name="destino" value="existente" checked> Cliente já cadastrado (informe o ID do lead)</label>
-        <label id="research-move-lead-id-field">ID do lead de destino
-          <input name="lead_id_destino" type="number" min="1">
-          <small>Está na URL da tela do contato: /admin/pesquisas?lead_id=<b>123</b></small>
-        </label>
+        <label class="research-move-option"><input type="radio" name="destino" value="existente" checked> Cliente já cadastrado (busque e selecione)</label>
+        <div id="research-move-lead-id-field">
+          <label>Buscar contato ou empresa <input id="research-move-search" type="search" minlength="2" maxlength="120" autocomplete="off" aria-describedby="research-move-search-status"></label>
+          <input name="lead_id_destino" type="hidden">
+          <p id="research-move-search-status" role="status">Digite ao menos 2 caracteres.</p>
+          <ul id="research-move-results" class="operations-move-results" aria-label="Leads encontrados"></ul>
+          <p id="research-move-selected" role="status"></p>
+        </div>
         <label class="research-move-option"><input type="radio" name="destino" value="novo"> Cliente novo (ainda não cadastrado)</label>
         <div id="research-move-novo-fields" hidden>
           <label>Nome <input name="novo_nome" maxlength="150"></label>

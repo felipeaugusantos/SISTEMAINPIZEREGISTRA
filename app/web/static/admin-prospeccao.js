@@ -1,6 +1,6 @@
-const state = { offset: 0, pageSize: 20, statusLabels: {
+const state = { requestId: 0, offset: 0, pageSize: 20, statusLabels: {
   novo: "Novo", aprovado: "Aprovado", rejeitado: "Rejeitado", duplicado: "Duplicado", convertido_lead: "Convertido em lead",
-}, pollingCampanhas: false, canManage: false, canExport: false, supressoesOffset: 0, supressoesPageSize: 50 };
+}, pollingCampanhas: false, canManage: false, canConvert: false, canExport: false, supressoesOffset: 0, supressoesPageSize: 50 };
 const TRIAGEM_LABELS = {
   nao_localizado: "Não localizado", resultado_semelhante: "Resultado semelhante",
   resultado_relevante_localizado: "Resultado relevante localizado", inconclusivo: "Inconclusivo",
@@ -131,19 +131,71 @@ async function loadCampanhas() {
       <td><span class="prospeccao-campanha-status is-${escapeHtml(item.status)}">${item.status === "ativa" ? `<span class="prospeccao-spinner" aria-hidden="true"></span>` : ""}${escapeHtml(campanhaStatusLabel(item.status))}</span></td>
       <td>${item.prospects_gerados}</td>
       <td>
+        ${state.canManage ? `
         <button class="secondary-button" data-coletar type="button" ${item.status === "ativa" ? "disabled" : ""}>${item.status === "ativa" ? "Coletando…" : item.status === "concluida" ? "Coletar novamente" : "Coletar"}</button>
         ${item.status === "ativa" ? `<button class="secondary-button" data-cancelar-campanha type="button" title="Interrompe uma coleta travada, liberando a campanha para exclusão">Cancelar</button>` : ""}
-        <button class="secondary-button" data-excluir-campanha type="button" ${item.status === "ativa" ? "disabled" : ""} title="${item.status === "ativa" ? "Não é possível excluir com coleta em andamento" : "Excluir campanha"}">Excluir</button>
+        <button class="secondary-button" data-excluir-campanha type="button" ${item.status === "ativa" ? "disabled" : ""} title="${item.status === "ativa" ? "Não é possível excluir com coleta em andamento" : "Excluir campanha"}">Excluir</button>` : ""}
       </td>
     </tr>`).join("");
   iniciarPollingCampanhasSeNecessario();
 }
 
+// Ações assíncronas (verificar site / triar marca) só produzem resultado quando
+// o worker conclui o job. Sem isso o botão volta igual após o "agendada" e o
+// usuário clica de novo achando que nada aconteceu (achado da auditoria de
+// 2026-10-27: cada clique extra é uma requisição a mais, mesmo que a
+// idempotência do backend evite duplicar o job).
+const acoesPendentes = new Map();
+const ACAO_PENDENTE_TIMEOUT_MS = 90_000;
+const ACAO_PENDENTE_POLL_MS = 3_000;
+let acoesPendentesTimer = null;
+
+function acaoPendenteConcluida(item, tipo) {
+  if (tipo === "enriquecer") return Boolean(item.presenca_digital);
+  if (tipo === "triar") return Boolean(item.triagem_marca_status);
+  return true;
+}
+
+function agendarPollAcoesPendentes() {
+  if (acoesPendentesTimer) return;
+  acoesPendentesTimer = setInterval(async () => {
+    for (const [id, pendente] of acoesPendentes) {
+      if (Date.now() > pendente.expira) acoesPendentes.delete(id);
+    }
+    if (!acoesPendentes.size) {
+      clearInterval(acoesPendentesTimer);
+      acoesPendentesTimer = null;
+      return;
+    }
+    try { await loadProspects(); }
+    catch { /* O próximo ciclo tenta de novo; erros transientes não derrubam o polling. */ }
+  }, ACAO_PENDENTE_POLL_MS);
+}
+
+function registrarAcaoPendente(id, tipo) {
+  acoesPendentes.set(String(id), { tipo, expira: Date.now() + ACAO_PENDENTE_TIMEOUT_MS });
+  agendarPollAcoesPendentes();
+}
+
+function botaoPendente(tipo, rotulo) {
+  return `<button class="secondary-button" data-${tipo} type="button" disabled><span class="prospeccao-spinner" aria-hidden="true"></span>${rotulo}</button>`;
+}
+
 function prospectActions(item) {
   const botoes = [];
   botoes.push(`<button class="secondary-button" data-detalhe type="button">Detalhes</button>`);
-  if (!item.presenca_digital) botoes.push(`<button class="secondary-button" data-enriquecer type="button">Verificar site</button>`);
-  if (!item.triagem_marca_status) botoes.push(`<button class="secondary-button" data-triar type="button">Triar marca</button>`);
+  if (state.canConvert && item.status === "aprovado") botoes.push(`<button class="primary-button" data-converter type="button">Converter em lead</button>`);
+  if (!state.canManage) return botoes.join("");
+  const pendente = acoesPendentes.get(String(item.id));
+  if (pendente && !acaoPendenteConcluida(item, pendente.tipo)) {
+    if (pendente.tipo === "enriquecer") botoes.push(botaoPendente("enriquecer", "Verificando site…"));
+    if (pendente.tipo === "triar") botoes.push(botaoPendente("triar", "Triando marca…"));
+  } else if (pendente) {
+    acoesPendentes.delete(String(item.id));
+    showMessage(pendente.tipo === "enriquecer" ? "Verificação de site concluída." : "Triagem de marca concluída.");
+  }
+  if (!item.presenca_digital && pendente?.tipo !== "enriquecer") botoes.push(`<button class="secondary-button" data-enriquecer type="button">Verificar site</button>`);
+  if (!item.triagem_marca_status && pendente?.tipo !== "triar") botoes.push(`<button class="secondary-button" data-triar type="button">Triar marca</button>`);
   if (item.triagem_marca_status && item.score === null) botoes.push(`<button class="secondary-button" data-score type="button">Calcular score</button>`);
   if (item.status === "novo") {
     botoes.push(`<button class="secondary-button" data-aprovar type="button">Aprovar</button>`);
@@ -156,7 +208,6 @@ function prospectActions(item) {
   // mas o backend só converte quem já está "aprovado" (POST /converter-lead,
   // achado FASE5-9) -- clicar em "novo" sempre falhava com 422, dando a
   // impressão de que "não funciona". Só mostra quando pode de fato converter.
-  if (item.status === "aprovado") botoes.push(`<button class="primary-button" data-converter type="button">Converter em lead</button>`);
   return botoes.join("");
 }
 function renderProspects(data) {
@@ -179,6 +230,13 @@ function renderProspects(data) {
     </article>`).join("");
   renderPagination(data);
 }
+const prospeccaoPager = window.ZRPagination?.create({
+  id: "prospeccao", previous: "#prospeccao-prev", next: "#prospeccao-next", sizes: [20,50,100,200],
+  get: () => ({offset: state.offset, limit: state.pageSize}),
+  set: value => { state.offset = value.offset; state.pageSize = value.limit; },
+  load: () => loadProspects(),
+
+});
 function renderPagination(data) {
   const nav = document.querySelector("#prospeccao-pagination");
   const totalPages = Math.max(1, Math.ceil(data.total / state.pageSize));
@@ -187,6 +245,7 @@ function renderPagination(data) {
   document.querySelector("#prospeccao-page-summary").textContent = `Página ${currentPage} de ${totalPages} · ${data.total} prospect(s)`;
   document.querySelector("#prospeccao-prev").disabled = state.offset === 0;
   document.querySelector("#prospeccao-next").disabled = currentPage >= totalPages;
+  prospeccaoPager?.update(data.total);
 }
 function prospectFilterParams({ paginar = false } = {}) {
   // Achado do usuário: UF já vinha certo aqui (URLSearchParams a partir de
@@ -205,16 +264,24 @@ function prospectFilterParams({ paginar = false } = {}) {
 function atualizarLinkExportacao() {
   const link = document.querySelector("#export-prospects");
   link.href = `/v1/admin/prospects/exportar.csv?${prospectFilterParams()}`;
+  // O Excel respeita os mesmos filtros da tela.
+  document.querySelector("#export-prospects-xlsx").href = `/v1/admin/prospects/exportar.xlsx?${prospectFilterParams()}`;
 }
 async function loadProspects() {
-  let data = await api(`/v1/admin/prospects?${prospectFilterParams({ paginar: true })}`);
+  const requestId = ++state.requestId;
+  const read = () => api(`/v1/admin/prospects?${prospectFilterParams({ paginar: true })}`).catch(error => {
+    if (requestId === state.requestId) throw error;
+  });
+  let data = await read();
+  if (requestId !== state.requestId) return;
   // Se a última página esvaziou (ex.: o último item saiu do filtro depois de
   // aprovar/rejeitar/converter), recua para a última página válida e recarrega
   // -- evita "Página 2 de 1" com a lista vazia.
-  if (data.itens.length === 0 && state.offset > 0 && data.total > 0) {
+  if (data.itens.length === 0 && state.offset > 0) {
     state.offset = Math.max(0, (Math.ceil(data.total / state.pageSize) - 1) * state.pageSize);
-    data = await api(`/v1/admin/prospects?${prospectFilterParams({ paginar: true })}`);
+    data = await read();
   }
+  if (requestId !== state.requestId) return;
   renderProspects(data);
   atualizarLinkExportacao();
 }
@@ -292,11 +359,18 @@ async function configurarBotaoImportarCnpjRfb() {
   state.canManage = Boolean(
     usuario.superadmin || usuario.perfil === "administrador" || (usuario.permissoes || []).includes("prospeccao.manage"),
   );
+  state.canConvert = Boolean(
+    usuario.superadmin || usuario.perfil === "administrador" || (usuario.permissoes || []).includes("prospeccao.convert"),
+  );
   state.canExport = Boolean(
     usuario.superadmin || usuario.perfil === "administrador" || (usuario.permissoes || []).includes("prospeccao.export"),
   );
   document.querySelector("#export-prospects").hidden = !state.canExport;
+  document.querySelector("#export-prospects-xlsx").hidden = !state.canExport;
   document.querySelector("#open-supressao").hidden = !state.canManage;
+  for (const id of ["open-manual", "open-import", "open-campanha", "open-politica"]) {
+    document.getElementById(id).hidden = !state.canManage;
+  }
 
   // Achado 16.2 da auditoria fina do Radar de Prospecção (24/09/2026):
   // GET /importar-cnpj-rfb agora é restrito a superadmin igual ao POST --
@@ -416,10 +490,25 @@ document.querySelector("#prospeccao-list").addEventListener("click", async event
   const card = event.target.closest("[data-id]"); if (!card) return;
   const id = card.dataset.id;
   const button = event.target.closest("button"); if (!button) return;
+  if (button.disabled) return;
+  button.disabled = true;
   try {
     if (button.dataset.detalhe !== undefined) { await abrirDetalhe(id); return; }
-    if (button.dataset.enriquecer !== undefined) { await api(`/v1/admin/prospects/${id}/enriquecer`, { method: "POST" }); showMessage("Verificação de site agendada."); }
-    else if (button.dataset.triar !== undefined) { await api(`/v1/admin/prospects/${id}/triar-marca`, { method: "POST" }); showMessage("Triagem de marca agendada."); }
+    if (button.dataset.enriquecer !== undefined) {
+      registrarAcaoPendente(id, "enriquecer");
+      button.disabled = true;
+      button.innerHTML = `<span class="prospeccao-spinner" aria-hidden="true"></span>Verificando site…`;
+      const resposta = await api(`/v1/admin/prospects/${id}/enriquecer`, { method: "POST" });
+      if (resposta.cache) showMessage("Resultado da verificação de site recuperado do cache.");
+      else showMessage("Verificação de site agendada — o resultado aparece no card em instantes.");
+    }
+    else if (button.dataset.triar !== undefined) {
+      registrarAcaoPendente(id, "triar");
+      button.disabled = true;
+      button.innerHTML = `<span class="prospeccao-spinner" aria-hidden="true"></span>Triando marca…`;
+      const resposta = await api(`/v1/admin/prospects/${id}/triar-marca`, { method: "POST" });
+      showMessage(resposta.duplicado ? "Triagem de marca já estava agendada — aguardando o resultado." : "Triagem de marca agendada — o resultado aparece no card em instantes.");
+    }
     else if (button.dataset.score !== undefined) { await api(`/v1/admin/prospects/${id}/calcular-score`, { method: "POST" }); showMessage("Cálculo de score agendado."); }
     else if (button.dataset.aprovar !== undefined) { await api(`/v1/admin/prospects/${id}/aprovar`, { method: "POST" }); showMessage("Prospect aprovado."); }
     else if (button.dataset.descartarJaTitular !== undefined) {
@@ -441,7 +530,12 @@ document.querySelector("#prospeccao-list").addEventListener("click", async event
       showMessage("Prospect convertido em lead.");
     } else return;
     await reloadAll();
-  } catch (error) { showMessage(error.message, "error"); }
+  } catch (error) {
+    showMessage(error.message, "error");
+    // Em falha a ação pendente precisa sair da lista para o botão voltar clicável.
+    if (button.dataset.enriquecer !== undefined || button.dataset.triar !== undefined) acoesPendentes.delete(String(id));
+  }
+  finally { button.disabled = false; }
 });
 
 document.querySelector("#prospeccao-metrics").addEventListener("click", event => {
@@ -556,12 +650,20 @@ document.querySelector("#campanhas-rows").addEventListener("click", async event 
     const row = excluirButton.closest("[data-id]");
     const id = row.dataset.id;
     const nome = row.querySelector("strong")?.textContent || "esta campanha";
-    if (!confirm(`Excluir "${nome}"? Os prospects já gerados por ela permanecem no radar, só perdem o vínculo com a campanha.`)) return;
+    if (!confirm(`Excluir a campanha "${nome}"?`)) return;
     excluirButton.disabled = true;
     try {
-      await api(`/v1/admin/prospeccao/campanhas/${id}`, { method: "DELETE" });
-      showMessage("Campanha excluída.");
+      // As empresas coletadas só saem junto se a pessoa pedir: a segunda pergunta traz o número exato.
+      const coletadas = (await api(`/v1/admin/prospects?campanha_id=${encodeURIComponent(id)}&limite=1`)).total || 0;
+      const excluirProspects = coletadas > 0 && confirm(
+        `Esta campanha coletou ${coletadas} empresa(s). Excluir também essas empresas do radar?\n\n` +
+        "OK: exclui as empresas junto com a campanha (as que já viraram lead ou empresa no CRM são preservadas).\n" +
+        "Cancelar: mantém as empresas no radar, só sem vínculo com a campanha.",
+      );
+      await api(`/v1/admin/prospeccao/campanhas/${id}${excluirProspects ? "?excluir_prospects=true" : ""}`, { method: "DELETE" });
+      showMessage(excluirProspects ? "Campanha e empresas coletadas excluídas." : "Campanha excluída; as empresas continuam no radar.");
       await loadCampanhas();
+      await reloadAll();  // atualiza também o painel (funil) e a lista
     } catch (error) { showMessage(error.message, "error"); excluirButton.disabled = false; }
   }
 });
@@ -614,7 +716,7 @@ function renderDuplicatas(data) {
               <strong>${escapeHtml(item.nome_fantasia || item.razao_social)}</strong>
               <small>${escapeHtml(item.razao_social)}${item.cnpj ? ` · ${escapeHtml(item.cnpj)}` : ""} · ${escapeHtml(item.email || "sem e-mail")} · ${escapeHtml(item.telefone || "sem telefone")}</small>
             </div>
-            <button class="secondary-button" type="button" data-manter-grupo="${indiceGrupo}" data-manter-id="${item.id}">Manter este e mesclar os outros</button>
+            ${state.canManage ? `<button class="secondary-button" type="button" data-manter-grupo="${indiceGrupo}" data-manter-id="${item.id}">Manter este e mesclar os outros</button>` : ""}
           </li>`).join("")}
       </ul>
     </article>`).join("");
@@ -669,15 +771,22 @@ function renderSupressoes(data) {
   }
   renderSupressoesPagination(data);
 }
+const supressoesPager = window.ZRPagination?.create({
+  id: "supressoes", previous: "#supressoes-prev", next: "#supressoes-next", sizes: [20,50,100,200],
+  get: () => ({offset: state.supressoesOffset, limit: state.supressoesPageSize}),
+  set: value => { state.supressoesOffset = value.offset; state.supressoesPageSize = value.limit; },
+  load: () => loadSupressoes(),
+
+});
 function renderSupressoesPagination(data) {
   const nav = document.querySelector("#supressoes-pagination");
-  if (data.total <= data.itens.length && state.supressoesOffset === 0) { nav.hidden = true; return; }
   const totalPages = Math.max(1, Math.ceil(data.total / state.supressoesPageSize));
   const currentPage = Math.floor(state.supressoesOffset / state.supressoesPageSize) + 1;
   nav.hidden = false;
   document.querySelector("#supressoes-page-summary").textContent = `Página ${currentPage} de ${totalPages} · ${data.total} supressão(ões)`;
   document.querySelector("#supressoes-prev").disabled = state.supressoesOffset === 0;
   document.querySelector("#supressoes-next").disabled = currentPage >= totalPages;
+  supressoesPager?.update(data.total);
 }
 async function loadSupressoes() {
   const data = await api(`/v1/admin/prospeccao/supressoes?limite=${state.supressoesPageSize}&deslocamento=${state.supressoesOffset}`);
@@ -723,10 +832,14 @@ document.querySelector("#supressoes-lista").addEventListener("click", async even
   } catch (error) { showMessage(error.message, "error"); botao.disabled = false; }
 });
 
+document.querySelector("#prospeccao-clear").addEventListener("click", () => {
+  document.querySelector("#prospeccao-filter").reset();
+  state.offset = 0;
+  reloadAll().catch(error => showMessage(error.message, "error"));
+});
 popularSelecionaresUf();
 // configurarBotaoImportarCnpjRfb() precisa terminar antes de loadSupressoes()
 // pra state.canManage já estar certo quando os botões de remover renderizarem.
 configurarBotaoImportarCnpjRfb()
-  .then(loadSupressoes)
+  .then(() => Promise.all([loadSupressoes(), loadDashboard(), loadCampanhas(), loadProspects()]))
   .catch(error => showMessage(error.message, "error"));
-Promise.all([loadDashboard(), loadCampanhas(), loadProspects()]).catch(error => showMessage(error.message, "error"));

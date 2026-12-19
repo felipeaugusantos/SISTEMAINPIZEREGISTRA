@@ -1,28 +1,31 @@
 .chamados-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .chamados-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin-bottom: 1rem; }
-.chamados-indicadores .metrica { background: #fff; border: 1px solid #e3e6ee; border-radius: 12px; padding: .8rem 1rem; }
+.chamados-indicadores .metrica { background: var(--card, #fff); border: 1px solid var(--line, #e3e6ee); border-radius: 12px; padding: .8rem 1rem; }
 .chamados-indicadores .metrica strong { display: block; font-size: 1.6rem; }
-.chamados-indicadores .metrica.alerta strong { color: #b42318; }
-.chamados-card { background: #fff; border: 1px solid #e3e6ee; border-radius: 14px; padding: 1rem; }
+.chamados-indicadores .metrica.alerta strong { color: var(--zr-text-danger, #b42318); }
+.chamados-card { background: var(--card, #fff); border: 1px solid var(--line, #e3e6ee); border-radius: 14px; padding: 1rem; }
 .chamados-filtros { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem; }
 .chamados-filtros label, .chamados-novo label, .chamados-edicao label { display: grid; gap: .25rem; font-size: .85rem; }
 .chamados-check { display: flex !important; align-items: center; gap: .4rem; }
 .chamados-tabela-wrap { overflow-x: auto; }
 .chamados-tabela { width: 100%; border-collapse: collapse; }
-.chamados-tabela th, .chamados-tabela td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid #eef0f5; font-size: .9rem; }
+.chamados-tabela th, .chamados-tabela td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--line, #eef0f5); font-size: .9rem; }
 .chamados-tabela tbody tr { cursor: pointer; }
-.chamados-tabela tbody tr:hover { background: #f6f8fc; }
-.chamado-selo { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .75rem; background: #eef0f5; }
-.chamado-selo.urgente, .chamado-selo.vencido { background: #fde8e6; color: #b42318; }
+.chamados-tabela tbody tr:hover { background: var(--mint, #f6f8fc); }
+.chamado-selo { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .75rem; background: var(--mint, #eef0f5); }
+.chamado-selo.urgente, .chamado-selo.vencido { background: #fde8e6; color: var(--zr-text-danger, #b42318); }
 .chamado-selo.alta { background: #fff1d6; color: #8a5a00; }
 .chamados-dialog { border: 0; border-radius: 14px; width: min(720px, 94vw); padding: 1.2rem; }
 .chamados-dialog::backdrop { background: rgba(15, 20, 40, .5); }
 .chamados-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .chamados-edicao { display: flex; gap: .75rem; align-items: flex-end; flex-wrap: wrap; margin: .75rem 0; }
 .chamados-conversa { display: grid; gap: .5rem; max-height: 45vh; overflow-y: auto; margin-bottom: .75rem; }
-.chamados-conversa p { margin: 0; padding: .6rem .8rem; border-radius: 10px; background: #f3f5fa; white-space: pre-wrap; }
-.chamados-conversa p.operador { background: #e7f0ff; }
+.chamados-conversa p { margin: 0; padding: .6rem .8rem; border-radius: 10px; background: var(--surface, #f3f5fa); white-space: pre-wrap; }
+.chamados-conversa p.operador { background: var(--mint, #e7f0ff); }
 .chamados-conversa p.interna { background: #fff6dd; border: 1px dashed #d9a400; }
 .chamados-resposta, .chamados-novo { display: grid; gap: .6rem; }
 .chamados-resposta textarea, .chamados-novo textarea { min-height: 90px; }
 .chamados-dialog-acoes { display: flex; justify-content: flex-end; gap: .5rem; }
+.chamados-dialog { background: var(--card, #fff); color: var(--ink, inherit); }
+.zr-admin-dark .chamado-selo.urgente, .zr-admin-dark .chamado-selo.vencido { background: #5c1d17; color: #ffd5cf; }
+.zr-admin-dark .chamado-selo.alta, .zr-admin-dark .chamados-conversa p.interna { background: #4a3a0c; color: #ffe1a3; }

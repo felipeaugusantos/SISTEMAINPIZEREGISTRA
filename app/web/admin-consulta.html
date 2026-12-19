@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Consulta de marcas — Zé Registra</title>
-  <link rel="stylesheet" href="/static/styles.css?v=67">
-  <link rel="stylesheet" href="/static/admin-consulta.css?v=3">
-  <script src="/static/admin-shell.js?v=56" defer></script>
-  <script src="/static/admin-consulta.js?v=9" defer></script>
+  <link rel="stylesheet" href="/static/styles.css?v=73">
+  <link rel="stylesheet" href="/static/admin-consulta.css?v=4">
+  <script src="/static/admin-shell.js?v=62" defer></script>
+  <script src="/static/nice-selector.js?v=1" defer></script>
+  <script src="/static/admin-consulta.js?v=11" defer></script>
+  <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
+  <link rel="stylesheet" href="/static/consulta-zr.css?v=1">
 </head>
 <body class="admin-body" data-admin-section="consulta">
   <main class="admin-main admin-dashboard">
@@ -45,9 +48,18 @@
             </article>
           </div>
           <button id="adicionar-marca" class="secondary-button consulta-add-marca" type="button">Adicionar outra marca</button>
+          <p id="consulta-marcas-status" class="status-message" role="status" hidden></p>
         </fieldset>
         <fieldset>
           <legend>Cliente — toda consulta gera um lead para o comercial</legend>
+          <div class="consulta-cliente-busca">
+            <label>Buscar cliente existente <small>(opcional) — preenche os dados abaixo; revise antes de pesquisar</small>
+              <input id="cliente-busca" type="search" autocomplete="off" placeholder="Nome, empresa, e-mail ou telefone">
+            </label>
+            <p id="cliente-busca-status" class="section-hint" role="status"></p>
+            <ul id="cliente-busca-resultados" class="consulta-cliente-resultados"></ul>
+            <p id="cliente-selecionado" class="status-message success" hidden></p>
+          </div>
           <div class="user-fields">
             <label>Nome <small>(obrigatório)</small><input name="nome" required minlength="2" maxlength="150" placeholder="Nome do cliente"></label>
             <label>Empresa<input name="empresa" maxlength="200"></label>
@@ -58,6 +70,14 @@
         </fieldset>
         <button class="primary-button form-submit" type="submit">Pesquisar</button>
       </form>
+      <section id="consulta-revisao" class="consulta-revisao" hidden>
+        <header><div><p class="eyebrow">Revise antes de pesquisar</p><h2>Resumo da consulta</h2></div></header>
+        <div id="consulta-revisao-resumo"></div>
+        <div class="consulta-revisao-acoes">
+          <button id="confirmar-consulta" class="primary-button" type="button">Confirmar e pesquisar</button>
+          <button id="voltar-consulta" class="secondary-button" type="button">Voltar e ajustar</button>
+        </div>
+      </section>
       <div id="consulta-status" class="status-message" role="status" aria-live="polite" hidden></div>
     </section>
 

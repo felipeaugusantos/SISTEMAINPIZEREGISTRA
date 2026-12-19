@@ -1,16 +1,28 @@
 // Shared lead workspace. Loading this script does not bind page elements.
 window.createLeadDialog = (() => {
   const instances = new WeakMap();
-  return function createLeadDialog(root, { message, onChange = async () => {}, onSummary = async () => {}, onClose = () => {} } = {}) {
+  return function createLeadDialog(root, { message, onChange = async () => {}, onSummary = async () => {}, onClose = () => {}, operationsMode = false } = {}) {
     if (!root) throw new Error("Lead dialog root is required");
     if (instances.has(root)) return instances.get(root);
     const dialog = root.querySelector("#lead-dialog");
     const dialogContent = root.querySelector("#lead-dialog-content");
+    if (operationsMode) {
+      root.classList.add("operations-workspace");
+      for (const modal of root.querySelectorAll('dialog')) {
+        const heading = modal.querySelector('h2');
+        if (heading) { heading.id ||= `${modal.id}-title`; modal.setAttribute('aria-labelledby', heading.id); }
+      }
+    }
     message ||= root.querySelector("#admin-message");
-    const state = { owners: [], canManage: false, canDeleteResearch: false, canPii: false, openLeadId: null, emailStatus: null };
+    let selectedResearch = null;
+    let dialogOpener = null;
+    let leadRequest = 0;
+    const state = { owners: [], canManage: false, canDeleteResearch: false, canPii: false, openLeadId: null, emailStatus: null, usuarioId: null, portalAdmin: false };
     async function loadContext() {
       const usuario = await responsePayload(await fetch("/v1/auth/me"));
       const pode = chave => usuario.superadmin || usuario.perfil === "administrador" || (usuario.permissoes || []).includes(chave);
+      state.usuarioId = usuario.id ?? null;
+      state.portalAdmin = Boolean(usuario.superadmin || usuario.perfil === "administrador");
       state.canManage = Boolean(pode("leads.manage"));
       state.canDeleteResearch = Boolean(pode("leads.delete"));
       state.canPii = Boolean(pode("leads.pii.view"));
@@ -48,6 +60,42 @@ function formatDate(value, withTime = true) {
 }
 
 function phoneDigits(value) { return String(value || "").replace(/\D/g, ""); }
+// R02 (plano de correções 17/11/2026): validar o destino do WhatsApp
+// antes de habilitar o atalho. phoneDigits só removia não-dígitos e gerava
+// wa.me sem DDI (destino errado ou falho). Regras: "+" inicial ou prefixo
+// 00 = internacional, mantém como está; 12/13 dígitos começando com 55 =
+// nacional com DDI, mantém; 10/11 dígitos sem DDI = país incerto, então o
+// atalho só abre depois de o operador confirmar explicitamente o código do
+// país (sugerimos +55 Brasil, sem alterar o cadastro); qualquer outro
+// formato = ambíguo, fica bloqueado pedindo revisão.
+function formatTelefoneExibicao(digits) {
+  if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) {
+    const ddd = digits.slice(2, 4);
+    const corte = digits.length === 13 ? 9 : 8;
+    return `+55 (${ddd}) ${digits.slice(4, corte)}-${digits.slice(corte)}`;
+  }
+  return `+${digits}`;
+}
+function whatsappDestino(telefone) {
+  const original = String(telefone || "").trim();
+  const digits = original.replace(/\D/g, "");
+  if (!digits) return { ok: false, motivo: "vazio" };
+  const internacional = digits.startsWith("00") ? digits.slice(2) : (original.startsWith("+") ? digits : null);
+  if (internacional !== null) {
+    if (internacional.length >= 8 && internacional.length <= 15) return { ok: true, destino: internacional, exibicao: formatTelefoneExibicao(internacional) };
+    return { ok: false, motivo: "invalido" };
+  }
+  if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) return { ok: true, destino: digits, exibicao: formatTelefoneExibicao(digits) };
+  if (digits.length === 10 || digits.length === 11) return { ok: false, motivo: "confirmar-pais", sugestao: `55${digits}`, exibicaoSugestao: formatTelefoneExibicao(`55${digits}`) };
+  return { ok: false, motivo: "ambiguo" };
+}
+function whatsappLinkHtml(telefone, { label = "WhatsApp", extraClass = "" } = {}) {
+  const wa = whatsappDestino(telefone);
+  if (wa.motivo === "vazio") return "";
+  if (wa.motivo === "confirmar-pais") return `<a class="${extraClass}" href="https://wa.me/${wa.sugestao}" target="_blank" rel="noopener" data-wa-sugestao="${escapeHtml(wa.exibicaoSugestao)}" aria-label="${label} (confirmar código do país)" title="Confirmar código do país">${label}</a>`;
+  if (!wa.ok) return `<button type="button" class="${extraClass} wa-destino-invalido" data-wa-invalido title="Telefone em formato não reconhecido">Revisar telefone</button>`;
+  return `<a class="${extraClass}" href="https://wa.me/${wa.destino}" target="_blank" rel="noopener" data-wa-destino="${escapeHtml(wa.exibicao)}" aria-label="Abrir WhatsApp para ${escapeHtml(wa.exibicao)}" title="${escapeHtml(wa.exibicao)}">${label}</a>`;
+}
 function ownerOptions(selected) {
   return `<option value="">Não atribuído</option>${state.owners.map(owner =>
     `<option value="${owner.id}" ${String(selected || "") === String(owner.id) ? "selected" : ""}>${escapeHtml(owner.nome)}</option>`
@@ -74,7 +122,10 @@ function showMessage(text, kind = "") {
 async function responsePayload(response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload.detail || `Falha na operação (${response.status})`);
+    const detalhe = Array.isArray(payload.detail)
+      ? payload.detail.map(item => item.msg || JSON.stringify(item)).join("; ")
+      : payload.detail;
+    const error = new Error(typeof detalhe === "string" && detalhe ? detalhe : `Falha na operação (${response.status})`);
     error.status = response.status;
     throw error;
   }
@@ -101,6 +152,15 @@ function originLabel(value) {
   );
 }
 
+// R09: rótulos de estado sempre em português, distintos para risco
+// técnico, conclusão profissional e validação do relatório.
+const workflowStateLabels = {
+  DRAFT: "Rascunho",
+  PENDING_REVIEW: "Revisão pendente",
+  IN_REVIEW: "Em revisão",
+  CHANGES_REQUESTED: "Ajustes solicitados",
+  VALIDATED: "Validado",
+};
 function fullReportStatus(item, compact = false) {
   if (!item) return "";
   if (item.relatorio_completo_gerado) {
@@ -110,7 +170,7 @@ function fullReportStatus(item, compact = false) {
     return `<span class="full-report-status ready" title="${escapeHtml(detail)}">Completo gerado${compact ? "" : ` · ${escapeHtml(detail)}`}</span>`;
   }
   if (item.review_required) {
-    return `<span class="full-report-status pending">Revisão obrigatória · ${escapeHtml(String(item.analysis_state || "PENDING_REVIEW").replaceAll("_", " "))}</span>`;
+    return `<span class="full-report-status pending">Revisão obrigatória · ${escapeHtml(workflowStateLabels[item.analysis_state] || workflowStateLabels.PENDING_REVIEW)}</span>`;
   }
   return `<span class="full-report-status pending">Validado · aguardando emissão</span>`;
 }
@@ -143,6 +203,18 @@ function moveAction(item) {
   return `<button class="secondary-button move-research" type="button" data-research-id="${escapeHtml(item.id)}" data-research-marca="${escapeHtml(item.marca)}">Não é este cliente — mover</button>`;
 }
 
+function operationalSummary(lead) {
+  const scheduled = lead.proxima_acao_em && Number.isFinite(Date.parse(lead.proxima_acao_em));
+  const overdue = scheduled && Date.parse(lead.proxima_acao_em) < Date.now();
+  return `<section class="lead-operational-summary" aria-label="Resumo operacional">
+    <h3>Resumo do atendimento</h3><dl>
+      <div><dt>Responsável</dt><dd>${escapeHtml(lead.responsavel_nome || "Não atribuído")}</dd></div>
+      <div><dt>Último contato</dt><dd><time data-last-contact-time>${formatDate(lead.ultimo_contato_em)}</time><span data-last-contact-summary></span></dd></div>
+      <div><dt>Próxima ação</dt><dd>${scheduled ? `Retorno agendado: ${formatDate(lead.proxima_acao_em)}` : "Não informada"}</dd></div>
+      <div><dt>Acompanhamento</dt><dd class="${overdue ? "operations-overdue" : ""}">${scheduled ? overdue ? "Retorno atrasado" : "Retorno agendado" : "Sem agendamento informado"}</dd></div>
+    </dl><button type="button" class="secondary-button" data-summary-attendance>Ver atendimento e próxima ação</button></section>`;
+}
+
 function contactChannelLabel(value) {
   return ({ telefone: "Telefone", whatsapp: "WhatsApp", email: "E-mail", reuniao: "Reuniao", outro: "Outro" })[value] || value;
 }
@@ -169,6 +241,14 @@ async function loadLeadContacts(leadId, pesquisaId = "") {
     return;
   }
   const data = await response.json();
+  if (operationsMode && Number(state.openLeadId) !== Number(leadId)) return;
+  if (operationsMode && !pesquisaId) {
+    const summary = dialogContent.querySelector('[data-last-contact-summary]');
+    const last = data.contatos[0];
+    if (summary) summary.textContent = last?.resultado ? ` · ${last.resultado}` : '';
+    const date = dialogContent.querySelector('[data-last-contact-time]');
+    if (date && last?.criado_em) date.textContent = formatDate(last.criado_em);
+  }
   if (count) count.textContent = `${data.total} registro${data.total === 1 ? "" : "s"}`;
   list.innerHTML = data.contatos.length
     ? data.contatos.map(contactHistoryItem).join("")
@@ -187,9 +267,19 @@ function researchCard(item) {
   return `<article class="lead-research-card">
     <div><strong>${escapeHtml(item.marca)}</strong>${duplicateStatus(item)}<small>${formatDate(item.criado_em)}</small></div>
     <p>${escapeHtml(item.atividade || "Atividade não informada")}</p>
-    <div class="lead-research-meta">${item.classe_nice ? `<span>NCL ${escapeHtml(item.classe_nice)}</span>` : ""}${item.risco_nivel ? `<span class="risk-pill risk-${escapeHtml(item.risco_nivel)}">Risco ${escapeHtml(riskLabels[item.risco_nivel] || item.risco_nivel)}${item.risco_pontuacao !== null ? ` · ${item.risco_pontuacao} pontos` : ""}</span>` : `<span>Análise ainda não calculada</span>`}${fullReportStatus(item)}</div>
+    <div class="lead-research-meta">${item.classe_nice ? `<span>NCL ${escapeHtml(item.classe_nice)}</span>` : ""}${item.risco_nivel ? `<span class="risk-pill risk-${escapeHtml(item.risco_nivel)}">Risco ${escapeHtml(riskLabels[item.risco_nivel] || item.risco_nivel)}${item.risco_pontuacao != null ? ` · ${item.risco_pontuacao} pontos` : ""}</span>` : `<span>Análise ainda não calculada</span>`}${fullReportStatus(item)}</div>
     <div class="lead-research-actions"><a class="secondary-button" href="/admin/analises/${encodeURIComponent(item.id)}">Abrir Central de Análise</a>${reportAction}${moveAction(item)}${deletionAction(item)}</div>
   </article>`;
+}
+
+// Mesma regra do backend (app/api/portal_cliente.py): acesso, mensagens e
+// arquivos do portal do cliente só abrem para o responsável pelo atendimento
+// ou para administrador/superadmin. Antes o card era renderizado para qualquer
+// usuário com leads.manage e o backend respondia 403 -- o dialog mostrava uma
+// mensagem de erro e o monitoramento de erros registrava o 403 como falha
+// recorrente (achado do plano de correções de 16/11/2026).
+function podeVerPortalCliente(lead) {
+  return state.portalAdmin || (state.usuarioId !== null && lead.responsavel_id === state.usuarioId);
 }
 
 async function renderPortalMessages(lead) {
@@ -262,7 +352,7 @@ async function renderMateriaisMarca(lead) {
   if (!state.canManage) return;
   const card = document.createElement("section");
   card.className = "lead-portal-materiais lead-contact-log";
-  card.innerHTML = `<header><div><p class="eyebrow">IDENTIDADE VISUAL</p><h3>Materiais da marca (visíveis ao cliente)</h3></div><span data-material-marca-count>0 materiais</span></header><ol class="lead-contact-history" data-material-marca-list><li class="lead-contact-empty">Carregando materiais…</li></ol><form class="lead-material-marca-form"><input name="arquivo" type="file" required><input name="descricao" type="text" maxlength="300" placeholder="Descrição (opcional), ex.: Logo em PNG"><div><button class="primary-button" type="submit">Enviar material</button><span class="material-marca-status" role="status"></span></div></form>`;
+  card.innerHTML = `<header><div><p class="eyebrow">IDENTIDADE VISUAL</p><h3>Materiais da marca (visíveis ao cliente)</h3></div><span data-material-marca-count>0 materiais</span></header><ol class="lead-contact-history" data-material-marca-list><li class="lead-contact-empty">Carregando materiais…</li></ol><form class="lead-material-marca-form"><input name="arquivo" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" required><input name="descricao" type="text" maxlength="300" placeholder="Descrição (opcional), ex.: Logo em PNG"><div><button class="primary-button" type="submit">Enviar material</button><span class="material-marca-status" role="status"></span></div></form>`;
   const arquivosCard = dialogContent.querySelector(".lead-portal-arquivos");
   if (arquivosCard) arquivosCard.after(card); else dialogContent.prepend(card);
   const list = card.querySelector("[data-material-marca-list]");
@@ -379,13 +469,18 @@ async function abrirRegistroAtendimento(leadId, pesquisaId) {
 }
 
 async function openLead(id, selectedResearchId = null) {
+  const request = ++leadRequest;
   await loadContext();
+  if (request !== leadRequest) return;
+  if (!dialog.open) dialogOpener = document.activeElement;
+  selectedResearch = selectedResearchId;
   state.openLeadId = id;
   dialogContent.innerHTML = "<p>Carregando histórico…</p>";
   if (!dialog.open) dialog.showModal();
   const response = await fetch(`/v1/admin/leads/${id}`);
   if (!response.ok) { dialogContent.innerHTML = "<p class=\"status-message error\">Não foi possível abrir o contato.</p>"; return; }
   const lead = await response.json();
+  if (request !== leadRequest) return;
   const pesquisasExibidas = selectedResearchId
     ? lead.pesquisas.filter(item => String(item.id) === String(selectedResearchId))
     : lead.pesquisas;
@@ -425,7 +520,8 @@ async function openLead(id, selectedResearchId = null) {
   dialogContent.innerHTML = `
     ${lead.processo_vinculado_pendente ? processoNaoVinculadoAviso(lead) : ""}
     ${emailQuota}
-    <section class="lead-contact-summary"><div data-icon="email"><span>E-mail</span><a href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a>${state.canManage && lead.email ? ` <button type="button" class="secondary-button lead-send-email" data-lead-id="${lead.id}" ${emailBlocked ? "disabled" : ""}>${emailBlocked ? "Limite atingido" : "Enviar e-mail"}</button>` : ""}</div><div data-icon="telefone"><span>Telefone</span><a href="tel:${escapeHtml(lead.telefone)}">${escapeHtml(lead.telefone)}</a>${phoneDigits(lead.telefone) ? ` <a class="secondary-button" href="https://wa.me/${phoneDigits(lead.telefone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}</div><div id="lead-site-row" hidden><span>Site</span><a id="lead-site-link" href="#" target="_blank" rel="noopener"></a></div><div data-icon="documento"><span>CPF/CNPJ</span><strong>${escapeHtml(lead.documento || "Não informado")}</strong></div><div data-icon="empresa"><span>Empresa</span><strong>${escapeHtml(lead.empresa || "Não informada")}</strong>${lead.empresa ? ` <a class="secondary-button" href="https://www.google.com/search?q=${encodeURIComponent(lead.empresa)}" target="_blank" rel="noopener">Buscar no Google</a> <a class="secondary-button" href="https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com ${lead.empresa}`)}" target="_blank" rel="noopener">Buscar no Instagram</a>` : ""}</div><div><span>Marketing</span><strong>${lead.aceite_marketing ? "Autorizado" : "Não autorizado"}</strong></div><div><span>Score</span><strong id="lead-score-badge">Calculando…</strong></div><div><span>Prioridade (IA)</span><strong id="lead-qualificacao-badge">—</strong></div></section>
+    ${operationsMode ? operationalSummary(lead) : ""}
+    <section class="lead-contact-summary"><div data-icon="email"><span>E-mail</span><a href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a>${state.canManage && lead.email ? ` <button type="button" class="secondary-button lead-send-email" data-lead-id="${lead.id}" ${emailBlocked ? "disabled" : ""}>${emailBlocked ? "Limite atingido" : "Enviar e-mail"}</button>` : ""}</div><div data-icon="telefone"><span>Telefone</span><a href="tel:${escapeHtml(lead.telefone)}">${escapeHtml(lead.telefone)}</a>${(() => { const waHtml = operationsMode ? whatsappLinkHtml(lead.telefone, { extraClass: "secondary-button" }) : (phoneDigits(lead.telefone) ? `<a class="secondary-button" href="https://wa.me/${phoneDigits(lead.telefone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""); return waHtml ? ` ${waHtml}` : ""; })()}</div><div id="lead-site-row" hidden><span>Site</span><a id="lead-site-link" href="#" target="_blank" rel="noopener"></a></div><div data-icon="documento"><span>CPF/CNPJ</span><strong>${escapeHtml(lead.documento || "Não informado")}</strong></div><div data-icon="empresa"><span>Empresa</span><strong>${escapeHtml(lead.empresa || "Não informada")}</strong>${lead.empresa ? ` <a class="secondary-button" href="https://www.google.com/search?q=${encodeURIComponent(lead.empresa)}" target="_blank" rel="noopener">Buscar no Google</a> <a class="secondary-button" href="https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com ${lead.empresa}`)}" target="_blank" rel="noopener">Buscar no Instagram</a>` : ""}</div><div><span>Marketing</span><strong>${lead.aceite_marketing ? "Autorizado" : "Não autorizado"}</strong></div><div><span>Score</span><strong id="lead-score-badge">Calculando…</strong></div><div><span>Prioridade (IA)</span><strong id="lead-qualificacao-badge">—</strong></div></section>
     <nav class="lead-tabs" role="tablist">${ABAS_LEAD.map(([id, label], i) => `<button type="button" class="lead-tab${i === 0 ? " active" : ""}" role="tab" aria-selected="${i === 0}" data-tab="${id}">${label}</button>`).join("")}</nav>
     <div class="lead-tab-panel" data-panel="atendimento" hidden>
       <section class="lead-qualificacao-ia lg-full" id="lead-qualificacao-ia" hidden></section>
@@ -480,10 +576,37 @@ async function openLead(id, selectedResearchId = null) {
     <div class="lead-tab-panel" data-panel="propostas" hidden>
       <section class="lead-propostas" id="lead-propostas"><p class="lead-funil-loading">Carregando propostas…</p></section>
     </div>`;
-  dialogContent.querySelectorAll(".lead-tab").forEach(botao => botao.addEventListener("click", () => {
-    dialogContent.querySelectorAll(".lead-tab").forEach(b => { const ativa = b === botao; b.classList.toggle("active", ativa); b.setAttribute("aria-selected", String(ativa)); });
-    dialogContent.querySelectorAll(".lead-tab-panel").forEach(p => { p.hidden = p.dataset.panel !== botao.dataset.tab; });
-  }));
+  if (operationsMode) dialogContent.querySelector('.lead-tabs')?.setAttribute('aria-label', 'Seções do atendimento');
+  const tabs = [...dialogContent.querySelectorAll('.lead-tab')];
+  const panels = [...dialogContent.querySelectorAll('.lead-tab-panel')];
+  for (const [index, tab] of tabs.entries()) {
+    if (operationsMode) {
+      tab.id = `lead-${lead.id}-tab-${tab.dataset.tab}`;
+      tab.setAttribute('aria-controls', `lead-${lead.id}-panel-${tab.dataset.tab}`);
+      tab.tabIndex = index === 0 ? 0 : -1;
+      const panel = panels.find(el => el.dataset.panel === tab.dataset.tab);
+      if (panel) { panel.id = `lead-${lead.id}-panel-${tab.dataset.tab}`; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', tab.id); }
+      tab.addEventListener('keydown', event => {
+        let next;
+        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+        if (event.key === 'Home') next = 0;
+        if (event.key === 'End') next = tabs.length - 1;
+        if (next === undefined) return;
+        event.preventDefault(); tabs[next].click(); tabs[next].focus({ preventScroll: true });
+      });
+    }
+    tab.addEventListener('click', () => {
+      for (const other of tabs) {
+        const active = other === tab; other.classList.toggle('active', active); other.setAttribute('aria-selected', String(active));
+        if (operationsMode) other.tabIndex = active ? 0 : -1;
+      }
+      for (const panel of panels) panel.hidden = panel.dataset.panel !== tab.dataset.tab;
+    });
+  }
+  dialogContent.querySelector('[data-summary-attendance]')?.addEventListener('click', () => {
+    const tab = tabs.find(el => el.dataset.tab === 'atendimento'); tab?.click(); tab?.focus({ preventScroll: true });
+  });
   const sendEmailButton = dialogContent.querySelector(".lead-send-email");
   if (sendEmailButton) sendEmailButton.addEventListener("click", async () => {
     if (!confirm(`Enviar o e-mail comercial padrão para ${lead.email}?`)) return;
@@ -503,7 +626,7 @@ async function openLead(id, selectedResearchId = null) {
       showMessage(error.message || "Não foi possível enviar o e-mail.", "error");
     }
   });
-  if (state.canManage) {
+  if (state.canManage && podeVerPortalCliente(lead)) {
     const portalCard = document.createElement("section");
     portalCard.className = "lead-portal-access";
     portalCard.innerHTML = "<strong>Portal do cliente</strong><p>Verificando acesso…</p>";
@@ -535,8 +658,14 @@ async function openLead(id, selectedResearchId = null) {
     }).catch(error => { const mensagem = error.status === 403 ? "Sem permissão ou este lead não está sob sua responsabilidade." : error.status === 401 ? "Sua sessão expirou. Atualize a página e entre novamente." : (error.message || "Não foi possível verificar o acesso."); portalCard.innerHTML = `<strong>Portal do cliente</strong><p>${mensagem}</p>`; });
     renderPortalMessages(lead);
     renderPortalArquivos(lead);
+  }
+  if (state.canManage) {
     renderMateriaisMarca(lead);
     renderLogoCliente(lead);
+  }
+  if (operationsMode) {
+    const summary = dialogContent.querySelector('.lead-operational-summary');
+    if (summary) dialogContent.prepend(summary);
   }
   // Item 30 da auditoria completa do CRM (06/09/2026): score calculado sob
   // demanda (endpoint dedicado, não vem no payload do lead) -- busca à
@@ -836,7 +965,7 @@ async function renderDocumentos(leadId) {
     if (!canManage) {
       return `<tr><td class="doc-type" data-label="Tipo">${escapeHtml(DOC_LABELS[d.tipo] || d.tipo)}</td><td data-label="Número">${escapeHtml(d.numero || "—")}</td><td data-label="Data">${d.data ? formatDate(d.data, false) : "—"}</td><td data-label="Status">${escapeHtml(statusLabel(d.status))}</td><td data-label="Observações">${escapeHtml(d.observacoes || "")}</td><td data-label="Arquivo">${arquivoCol(d)}</td></tr>`;
     }
-    return `<tr data-tipo="${escapeHtml(d.tipo)}"><td class="doc-type" data-label="Tipo">${escapeHtml(DOC_LABELS[d.tipo] || d.tipo)}</td><td data-label="Número"><input data-f="numero" value="${escapeHtml(d.numero || "")}" maxlength="60" placeholder="—"></td><td data-label="Data"><input data-f="data" type="date" value="${escapeHtml(dataVal)}"></td><td data-label="Status"><select data-f="status">${statusOpts(d.status || "pendente")}</select></td><td data-label="Observações"><input data-f="observacoes" value="${escapeHtml(d.observacoes || "")}" maxlength="2000" placeholder="—"></td><td data-label="Arquivo" class="doc-arquivo-cell">${arquivoCol(d)}<input data-arquivo-input type="file"><button class="secondary-button" data-arquivo-enviar type="button">Enviar arquivo</button></td></tr>`;
+    return `<tr data-tipo="${escapeHtml(d.tipo)}"><td class="doc-type" data-label="Tipo">${escapeHtml(DOC_LABELS[d.tipo] || d.tipo)}</td><td data-label="Número"><input data-f="numero" value="${escapeHtml(d.numero || "")}" maxlength="60" placeholder="—"></td><td data-label="Data"><input data-f="data" type="date" value="${escapeHtml(dataVal)}"></td><td data-label="Status"><select data-f="status">${statusOpts(d.status || "pendente")}</select></td><td data-label="Observações"><input data-f="observacoes" value="${escapeHtml(d.observacoes || "")}" maxlength="2000" placeholder="—"></td><td data-label="Arquivo" class="doc-arquivo-cell">${arquivoCol(d)}<input data-arquivo-input type="file" accept=".pdf,.png,.jpg,.jpeg,.docx"><button class="secondary-button" data-arquivo-enviar type="button">Enviar arquivo</button></td></tr>`;
   }).join("");
   box.innerHTML = `<header><p class="eyebrow">Documentos</p><h3>Procuração, GRU, protocolo, oposição, certificado</h3></header><div class="doc-table-scroll"><table class="lead-docs"><thead><tr><th>Tipo</th><th>Número</th><th>Data</th><th>Status</th><th>Observações</th><th>Arquivo</th></tr></thead><tbody>${rows}</tbody></table></div>${canManage ? `<div class="lead-docs-actions"><button class="secondary-button" id="lead-docs-save" type="button">Salvar documentos</button><span id="lead-docs-msg" role="status"></span></div>` : ""}`;
   if (canManage) box.querySelectorAll("tr[data-tipo]").forEach(tr => {
@@ -1226,13 +1355,17 @@ async function renderFunil(leadId) {
   });
 }
 
-function openResearchDelete(mode, id) {
+function openResearchDelete(mode, id, extra = {}) {
   state.deleteMode = mode;
   state.deleteResearchId = mode === "direct" || mode === "request" ? id : null;
+  state.deleteLeadId = mode === "lead-request" ? id : null;
+  const ehLead = mode === "lead-request" || extra.tipo === "lead";
+  state.deleteTipo = ehLead ? "lead" : "pesquisa";
   state.deleteRequestId = mode === "approve" || mode === "reject" ? id : null;
+  state.deleteRequestIds = mode === "approve-lote" || mode === "reject-lote" ? id : null;
   researchDeleteForm.reset();
-  const passwordRequired = mode === "direct" || mode === "approve";
-  const reasonRequired = mode === "direct" || mode === "request" || mode === "reject";
+  const passwordRequired = mode === "direct" || mode === "approve" || mode === "approve-lote";
+  const reasonRequired = mode === "direct" || mode === "request" || mode === "lead-request" || mode === "reject" || mode === "reject-lote";
   root.querySelector("#research-delete-password-field").hidden = !passwordRequired;
   researchDeleteForm.elements.senha.required = passwordRequired;
   researchDeleteForm.elements.motivo.required = reasonRequired;
@@ -1241,13 +1374,39 @@ function openResearchDelete(mode, id) {
     request: "Solicitar exclusão da pesquisa?",
     approve: "Aprovar e excluir a pesquisa?",
     reject: "Rejeitar solicitação de exclusão?",
+    "lead-request": "Solicitar exclusão do contato?",
+    "approve-lote": `Aprovar ${(id || []).length} solicitação(ões)?`,
+    "reject-lote": `Rejeitar ${(id || []).length} solicitação(ões) de exclusão?`,
   };
   const descriptions = {
     direct: "Relatórios, análises e previsões vinculadas serão removidos. Confirme com sua senha atual.",
     request: "A pesquisa permanecerá disponível até um administrador analisar a solicitação.",
     approve: "A aprovação remove definitivamente a pesquisa e exige sua senha atual.",
+    "lead-request": "Isto só envia um pedido. O contato continua ativo até um administrador aprovar; se aprovado, o contato será ARQUIVADO (não apagado) e poderá ser restaurado em Clientes arquivados. Não descarta a oportunidade.",
     reject: "Informe ao solicitante por que a pesquisa deve ser preservada.",
+    "approve-lote": "A aprovação EXCLUI as pesquisas selecionadas e ARQUIVA os contatos selecionados (restauráveis) e exige sua senha atual.",
+    "reject-lote": "Informe por que as pesquisas selecionadas devem ser preservadas.",
   };
+  const preview = root.querySelector("#research-delete-preview");
+  if (preview) {
+    const emLote = mode === "approve-lote" || mode === "reject-lote";
+    preview.hidden = !emLote;
+    if (emLote) {
+      const marcas = extra.marcas || (id || []).map(solicitacao => `Solicitação ${solicitacao}`);
+      root.querySelector("#research-delete-preview-title").textContent =
+        `${marcas.length} ${mode === "approve-lote" ? "solicitação(ões) serão aprovadas" : "solicitação(ões) serão rejeitadas"}:`;
+      const lista = root.querySelector("#research-delete-preview-list");
+      lista.replaceChildren(...marcas.map(marca => {
+        const li = document.createElement("li");
+        li.textContent = marca;
+        return li;
+      }));
+    }
+  }
+  if (ehLead && mode === "approve") {
+    titles.approve = "Aprovar e arquivar o contato?";
+    descriptions.approve = "A aprovação arquiva o contato (pode ser restaurado em Clientes arquivados; as pesquisas são preservadas) e exige sua senha atual.";
+  }
   root.querySelector("#research-delete-title").textContent = titles[mode];
   root.querySelector("#research-delete-description").textContent = descriptions[mode];
   root.querySelector("#research-delete-message").hidden = true;
@@ -1265,6 +1424,9 @@ researchDeleteForm.addEventListener("submit", async event => {
   statusBox.hidden = false;
   statusBox.className = "status-message loading";
   statusBox.textContent = "Processando…";
+  // A confirmação é exibida depois do recarregamento da lista, que limpa o
+  // banner de mensagens (antes ela sumia assim que a lista recarregava).
+  let mensagemSucesso = "";
   try {
     if (state.deleteMode === "direct") {
       await responsePayload(await fetch(`/v1/admin/pesquisas/${encodeURIComponent(state.deleteResearchId)}`, {
@@ -1272,16 +1434,55 @@ researchDeleteForm.addEventListener("submit", async event => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ senha: data.senha, motivo: data.motivo }),
       }));
-      showMessage("Pesquisa excluída e operação registrada na auditoria.", "success");
+      mensagemSucesso = "Pesquisa excluída e operação registrada na auditoria.";
     } else if (state.deleteMode === "request") {
       await responsePayload(await fetch(`/v1/admin/pesquisas/${encodeURIComponent(state.deleteResearchId)}/solicitar-exclusao`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ motivo: data.motivo }),
       }));
-      showMessage("Solicitação de exclusão enviada ao administrador.", "success");
+      mensagemSucesso = "Solicitação de exclusão enviada ao administrador.";
+    } else if (state.deleteMode === "lead-request") {
+      await responsePayload(await fetch(`/v1/admin/leads/${encodeURIComponent(state.deleteLeadId)}/solicitar-exclusao`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ motivo: data.motivo }),
+      }));
+      mensagemSucesso = "Pedido enviado. O contato continua ativo até a aprovação; se aprovado, será arquivado (restaurável), não apagado.";
+    } else if (state.deleteMode === "approve-lote" || state.deleteMode === "reject-lote") {
+      const aprovar = state.deleteMode === "approve-lote";
+      const corpo = ids => JSON.stringify({
+        ids,
+        decisao: aprovar ? "aprovar" : "rejeitar",
+        senha: data.senha || null,
+        observacao: data.motivo || null,
+      });
+      const ids = { pesquisa: [], lead: [] };
+      for (const chave of state.deleteRequestIds) {
+        const [tipo, numero] = String(chave).split(":");
+        ids[tipo === "lead" ? "lead" : "pesquisa"].push(Number(numero));
+      }
+      const resumo = { processadas: 0, ja_removidas: 0, ignoradas: 0 };
+      const feitas = [];
+      try {
+        for (const [tipo, rota] of [["pesquisa", "exclusoes-pesquisas"], ["lead", "exclusoes-leads"]]) {
+          if (!ids[tipo].length) continue;
+          const r = await responsePayload(await fetch(`/v1/admin/${rota}/decidir-lote`, {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: corpo(ids[tipo]),
+          }));
+          for (const campo of Object.keys(resumo)) resumo[campo] += r[campo] || 0;
+          feitas.push(tipo === "lead" ? `${r.processadas} contato(s)` : `${r.processadas} pesquisa(s)`);
+        }
+      } catch (erro) {
+        if (feitas.length) erro.message = `${erro.message} (já processado: ${feitas.join(" e ")}; recarregue a fila)`;
+        throw erro;
+      }
+      const removidas = resumo.ja_removidas ? ` ${resumo.ja_removidas} já estavam removidas/arquivadas e foram encerradas.` : "";
+      const ignoradas = resumo.ignoradas ? ` ${resumo.ignoradas} ignorada(s) (já decididas ou inexistentes).` : "";
+      mensagemSucesso = `${resumo.processadas} solicitação(ões) ${aprovar ? "aprovada(s): pesquisas excluídas e contatos arquivados" : "rejeitada(s)"} (${feitas.join(" e ")}).${removidas}${ignoradas}`;
     } else {
-      await responsePayload(await fetch(`/v1/admin/exclusoes-pesquisas/${state.deleteRequestId}/decidir`, {
+      const ehContato = state.deleteTipo === "lead";
+      await responsePayload(await fetch(`/v1/admin/${ehContato ? "exclusoes-leads" : "exclusoes-pesquisas"}/${state.deleteRequestId}/decidir`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1290,30 +1491,76 @@ researchDeleteForm.addEventListener("submit", async event => {
           observacao: data.motivo || null,
         }),
       }));
-      showMessage(state.deleteMode === "approve" ? "Exclusão aprovada e executada." : "Solicitação rejeitada.", "success");
+      mensagemSucesso = state.deleteMode === "approve"
+        ? (ehContato ? "Pedido aprovado: o contato foi arquivado (não apagado) e pode ser restaurado em Clientes arquivados." : "Exclusão aprovada e executada.")
+        : "Solicitação rejeitada; nada foi alterado.";
     }
     researchDeleteDialog.close();
     await onChange();
     if (state.openLeadId && dialog.open) await openLead(state.openLeadId);
+    if (mensagemSucesso) showMessage(mensagemSucesso, "success");
   } catch (error) {
     statusBox.className = "status-message error";
     statusBox.textContent = error.message;
   }
 });
 
+const moveSearch = operationsMode && root.querySelector('#research-move-search');
+let moveSearchVersion = 0, moveSearchTimer, moveSelection = null, moveOpener = null;
+function clearMoveSelection() {
+  moveSelection = null; researchMoveForm.elements.lead_id_destino.value = '';
+  root.querySelector('#research-move-selected')?.replaceChildren();
+}
+if (moveSearch) {
+  moveSearch.addEventListener('input', () => {
+    clearTimeout(moveSearchTimer); const version = ++moveSearchVersion; clearMoveSelection();
+    const results = root.querySelector('#research-move-results'); results.replaceChildren();
+    const status = root.querySelector('#research-move-search-status'); const term = moveSearch.value.trim();
+    if (term.length < 2) { status.textContent = 'Digite ao menos 2 caracteres.'; return; }
+    status.textContent = 'Buscando leads…';
+    moveSearchTimer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ busca: term, limite: '20', ordenacao: 'nome' });
+        const data = await responsePayload(await fetch(`/v1/admin/leads?${params}`));
+        if (version !== moveSearchVersion || !researchMoveDialog.open) return;
+        status.textContent = data.itens.length ? `${data.itens.length} resultado(s). Selecione o destino.${data.total > 20 ? ' Refine a busca para localizar outros leads.' : ''}` : 'Nenhum lead encontrado.';
+        for (const lead of data.itens) {
+          const li = document.createElement('li'), button = document.createElement('button');
+          button.type = 'button'; button.className = 'secondary-button';
+          button.textContent = `${lead.nome} · ${lead.empresa || 'Sem empresa'} · Lead ${lead.id}`;
+          button.addEventListener('click', () => {
+            moveSelection = { id: lead.id, name: lead.nome }; researchMoveForm.elements.lead_id_destino.value = lead.id;
+            root.querySelector('#research-move-selected').textContent = `Destino selecionado: ${button.textContent}`;
+            results.replaceChildren(); moveSearch.focus({ preventScroll: true });
+          }); li.append(button); results.append(li);
+        }
+      } catch (error) { if (version === moveSearchVersion) status.textContent = error.message || 'Falha ao buscar. Digite novamente para tentar.'; }
+    }, 300);
+  });
+  moveSearch.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+  researchMoveDialog.addEventListener('close', () => {
+    ++moveSearchVersion; clearTimeout(moveSearchTimer);
+    if (moveOpener?.isConnected) moveOpener.focus({ preventScroll: true });
+  });
+}
+
 function openResearchMove(researchId, marcaAtual) {
   state.moveResearchId = researchId;
+  moveOpener = document.activeElement;
+  if (moveSearch) { ++moveSearchVersion; clearMoveSelection(); root.querySelector("#research-move-results").replaceChildren(); root.querySelector("#research-move-search-status").textContent = "Digite ao menos 2 caracteres."; }
   researchMoveForm.reset();
   root.querySelector("#research-move-description").textContent = `Pesquisa de "${marcaAtual}" — escolha para qual cliente ela pertence de verdade.`;
   root.querySelector("#research-move-lead-id-field").hidden = false;
   root.querySelector("#research-move-novo-fields").hidden = true;
   root.querySelector("#research-move-message").hidden = true;
   researchMoveDialog.showModal();
+  moveSearch?.focus({ preventScroll: true });
 }
 
 researchMoveForm.querySelectorAll('input[name="destino"]').forEach(radio => {
   radio.addEventListener("change", () => {
     const novo = researchMoveForm.destino.value === "novo";
+    if (moveSearch) { ++moveSearchVersion; clearMoveSelection(); root.querySelector("#research-move-results").replaceChildren(); }
     root.querySelector("#research-move-lead-id-field").hidden = novo;
     root.querySelector("#research-move-novo-fields").hidden = !novo;
   });
@@ -1325,7 +1572,14 @@ root.querySelector("#cancel-research-move").addEventListener("click", () => {
 
 researchMoveForm.addEventListener("submit", async event => {
   event.preventDefault();
+  const button = researchMoveForm.querySelector('button[type="submit"]');
+  if (button.disabled) return;
   const data = Object.fromEntries(new FormData(researchMoveForm));
+  if (moveSearch && data.destino !== 'novo' && !moveSelection) {
+    const status = root.querySelector('#research-move-search-status'); status.textContent = 'Busque e selecione um lead de destino antes de mover.'; moveSearch.focus(); return;
+  }
+  if (moveSearch && !confirm(data.destino === 'novo' ? `Mover a pesquisa para o novo cliente ${data.novo_nome || ''}?` : `Mover a pesquisa para ${moveSelection.name} (Lead ${moveSelection.id})?`)) return;
+  button.disabled = true;
   const statusBox = root.querySelector("#research-move-message");
   statusBox.hidden = false;
   statusBox.className = "status-message loading";
@@ -1346,7 +1600,7 @@ researchMoveForm.addEventListener("submit", async event => {
   } catch (error) {
     statusBox.className = "status-message error";
     statusBox.textContent = error.message;
-  }
+  } finally { button.disabled = false; }
 });
 
 
@@ -1708,9 +1962,50 @@ async function visualizarProposta(id) {
     }
   }
 }
+    if (operationsMode) dialog.addEventListener("click", event => {
+      // R02: validação de destino ativa apenas no Centro (operationsMode);
+      // demais consumidores mantêm o link simples de wa.me sem confirmação.
+      const waLink = event.target.closest("a[data-wa-destino]");
+      if (waLink) {
+        // R02: o destino completo é confirmado antes de abrir o WhatsApp.
+        if (!confirm(`Abrir conversa no WhatsApp com ${waLink.dataset.waDestino}?`)) event.preventDefault();
+        return;
+      }
+      const waSugestao = event.target.closest("a[data-wa-sugestao]");
+      if (waSugestao) {
+        // R02: sem código do país no cadastro, o operador confirma
+        // explicitamente o destino internacional antes de abrir.
+        if (!confirm(`Este telefone não tem código do país. Abrir conversa no WhatsApp como ${waSugestao.dataset.waSugestao} (Brasil)?`)) event.preventDefault();
+        return;
+      }
+      if (event.target.closest("[data-wa-invalido]")) showMessage("Telefone em formato não reconhecido. Revise o cadastro do contato antes de abrir o WhatsApp.", "error");
+    });
     dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
     dialog.addEventListener("close", onClose);
-    const api = { riskLabels, escapeHtml, formatDate, phoneDigits, statusOptions, showMessage, responsePayload, originLabel, fullReportStatus, aggregateReportStatus, duplicateStatus, deletionAction, abrirRegistroAtendimento, openLead, faseMini, openResearchDelete, criarProposta, setContext(context) {
+    dialog.addEventListener("close", () => {
+      if (operationsMode) {
+        const fallback = [...root.querySelectorAll('tr[data-lead-id]')].find(el => Number(el.dataset.leadId) === Number(state.openLeadId))?.querySelector('.view-lead');
+        (dialogOpener?.isConnected ? dialogOpener : fallback)?.focus({ preventScroll: true });
+      }
+    });
+    const api = { riskLabels, workflowStateLabels, escapeHtml, formatDate, phoneDigits, whatsappDestino, whatsappLinkHtml, statusOptions, showMessage, responsePayload, originLabel, fullReportStatus, aggregateReportStatus, duplicateStatus, deletionAction, abrirRegistroAtendimento, openLead, faseMini, openResearchDelete, criarProposta,
+    navigationContext() {
+      if (!dialog.open) return null;
+      return { lead: state.openLeadId, research: selectedResearch,
+        tab: dialogContent.querySelector('.lead-tab.active')?.dataset.tab,
+        scroll: dialogContent.scrollTop };
+    },
+    async restoreNavigationContext(saved) {
+      if (!Number.isInteger(Number(saved.lead)) || Number(saved.lead) <= 0) return;
+      await openLead(Number(saved.lead), saved.research || null);
+      const tab = [...dialogContent.querySelectorAll('.lead-tab')].find(el => el.dataset.tab === saved.tab);
+      tab?.click();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      dialogContent.scrollTop = Math.max(0, Number(saved.scroll) || 0);
+      const link = [...dialogContent.querySelectorAll('a[href*="/admin/analises/"]')].find(el =>
+        new URL(el.href).pathname.endsWith(`/${encodeURIComponent(saved.research || "")}`));
+      (link || tab || dialog.querySelector('.dialog-close'))?.focus({ preventScroll: true });
+    }, setContext(context) {
       for (const key of ["owners", "canManage", "canDeleteResearch", "canPii"]) {
         if (Object.hasOwn(context, key)) state[key] = context[key];
       }

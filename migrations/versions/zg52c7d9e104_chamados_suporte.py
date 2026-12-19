@@ -1,7 +1,7 @@
 """chamados de suporte (tickets) com respostas, SLA e RLS
 
 Revision ID: zg52c7d9e104
-Revises: zf41d5b2c813
+Revises: zf51a8d3c207
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "zg52c7d9e104"
-down_revision: str | None = "zf41d5b2c813"
+down_revision: str | None = "zf51a8d3c207"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -1,9 +1,19 @@
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SENHAS_PLACEHOLDER = frozenset({"", "altere-esta-senha", "defina-uma-senha-forte"})
+# Padrões de desenvolvimento e exemplos do .env.example: proibidos em produção (auditoria A01).
+SEGREDOS_PLACEHOLDER = frozenset(
+    {
+        "desenvolvimento-local",
+        "desenvolvimento-local-chave-mestra",
+        "defina-um-segredo-de-auditoria",
+        "gere-uma-chave-mestra-local-com-mais-de-32-caracteres",
+        "teste-local",
+    }
+)
 TAMANHO_MINIMO_SENHA = 12
 TAMANHO_MINIMO_TOKEN_INTEGRACAO = 32
 
@@ -43,6 +53,19 @@ class Settings(BaseSettings):
     security_master_key_previous_version: int = 0
     admin_force_https: bool = False
     integration_auth_enabled: bool = False
+    # Painel de TV (/tv/monitoramento): SHA-256 (hex) da chave de leitura da TV; vazio = painel desligado (404).
+    # A chave em si nunca fica no repositório nem no banco, só o hash. Trocar o hash revoga a chave anterior.
+    tv_monitoramento_token_sha256: str = ""
+    # Origem do resumo agregado do EZRA ERP (rota /api/public/tv/monitoramento) e a chave de leitura dela.
+    erp_tv_url: str = ""
+    erp_tv_token: str = ""
+    # Alertas ativos (app/alertas_ativos.py): avaliador do worker, a cada minuto. Desligado por padrão.
+    alertas_ativos_enabled: bool = False
+    # Gateway WhatsApp (Evolution API) vigiado pelo avaliador: URL base na rede docker, chave da API e nome da
+    # instância. Qualquer um vazio = checagem da sessão desligada (nunca alerta por falta de configuração).
+    evolution_api_url: str = ""
+    evolution_api_key: str = ""
+    evolution_instance: str = ""
     inpi_integration_token: str = ""
     rpi_sync_interval_seconds: int = 21_600
     rpi_sync_start_number: int = 2900
@@ -61,6 +84,13 @@ class Settings(BaseSettings):
     # FASE6-11) cobre um atraso ocasional sem gerar alerta a cada execução.
     backups_dir: str = "/app/backups"
     alerta_backup_max_horas: float = 26.0
+    # Painel de saude dos backups (app/saude_backups.py): o envio externo termina
+    # depois do dump (cifra + upload de ~5 GB), por isso a folga maior.
+    alerta_offsite_max_horas: float = 30.0
+    alerta_simulado_max_dias: float = 8.0
+    alerta_copia_pc_max_horas: float = 48.0
+    alerta_disco_atencao_percentual: float = 80.0
+    alerta_disco_critico_percentual: float = 90.0
     # Fase 3 (notificações e confirmação de leitura): tempo de tolerância
     # antes de lembrar (via app.avisos_versao) as organizações com usuários
     # que ainda não confirmaram um AvisoVersao crítico.
@@ -87,6 +117,19 @@ class Settings(BaseSettings):
     ratelimit_redis_enabled: bool = False
     trusted_proxy_networks: str = "127.0.0.1/32,::1/128"
     password_reset_minutes: int = 30
+    # Validade do link estável do relatório enviado no e-mail de confirmação
+    # da pesquisa pública (o token HMAC da tela continua com 15 minutos).
+    # Separado do SMTP global: publicação não ativa envio novo por acidente.
+    confirmacao_pesquisa_email_enabled: bool = False
+    relatorio_link_ttl_horas: int = 168
+    # Recuperação de acesso a pesquisas anteriores com prova de posse do
+    # e-mail: código de 6 dígitos enviado à caixa, nunca o link do resultado.
+    # Opt-in separado da confirmação; desligado, o fluxo falha fechado
+    # (reenvio não devolve token e a recuperação responde sem enviar nada).
+    recuperacao_pesquisa_email_enabled: bool = False
+    recuperacao_codigo_minutos: int = Field(default=15, ge=5, le=60)
+    recuperacao_codigo_max_tentativas: int = Field(default=5, ge=3, le=10)
+    temporary_password_minutes: int = Field(default=60, ge=5, le=1440)
     anonimizacao_token_minutos: int = 1440
     app_public_url: str = "http://localhost:8000"
     email_enabled: bool = False
@@ -161,6 +204,28 @@ class Settings(BaseSettings):
     cadencia_email_horario_inicio: int = 8
     cadencia_email_horario_fim: int = 19
     cadencia_email_max_tentativas: int = 3
+    # Mensageria (WhatsApp). DESLIGADA por padrão: nada sai enquanto whatsapp_enabled for falso (trava de
+    # emergência) ou não houver um provedor configurado. Limites pensados para não queimar o número.
+    whatsapp_enabled: bool = False
+    whatsapp_limite_diario_vigilancia: int = 200
+    whatsapp_limite_diario_prospeccao: int = 20
+    # Prospecção só em dias úteis, neste intervalo de horas (fuso America/Sao_Paulo).
+    whatsapp_horario_inicio: int = 9
+    whatsapp_horario_fim: int = 18
+    # Espera mínima/máxima (segundos, sorteada a cada envio) entre duas mensagens de prospecção.
+    whatsapp_intervalo_min_segundos: int = 60
+    whatsapp_intervalo_max_segundos: int = 180
+    whatsapp_max_tentativas: int = 3
+    # Pausa automática: com tantas falhas na última hora a prospecção para até a causa ser vista.
+    whatsapp_pausa_falhas_por_hora: int = 3
+    # Gateway OpenWA (WhatsApp). Sem URL e chave, nenhum provedor é criado e nada é enviado. Os nomes das sessões
+    # são os que o comando app.cli.openwa_configurar cria (um número para vigilância, outro para prospecção).
+    openwa_base_url: str = ""
+    openwa_api_key: str = ""
+    openwa_webhook_secret: str = ""
+    openwa_sessao_vigilancia: str = "vigilancia"
+    openwa_sessao_prospeccao: str = "prospeccao"
+    openwa_timeout_segundos: int = 15
     # Detecção de resposta + pausa automática exige uma caixa de e-mail dedicada
     # via IMAP. Desligado por padrão -- fica inerte até credenciais reais serem
     # configuradas (mesmo princípio de email_enabled).
@@ -293,6 +358,10 @@ class Settings(BaseSettings):
             )
         if len(self.admin_password) < TAMANHO_MINIMO_SENHA:
             raise ValueError(f"ADMIN_PASSWORD deve ter ao menos {TAMANHO_MINIMO_SENHA} caracteres em produção.")
+        if self.audit_ip_salt in SEGREDOS_PLACEHOLDER:
+            raise ValueError("AUDIT_IP_SALT não pode usar o valor padrão ou de exemplo em produção.")
+        if self.security_master_key in SEGREDOS_PLACEHOLDER:
+            raise ValueError("SECURITY_MASTER_KEY não pode usar o valor padrão ou de exemplo em produção.")
         if len(self.audit_ip_salt) < 16:
             raise ValueError("AUDIT_IP_SALT deve ter ao menos 16 caracteres em produção.")
         if len(self.security_master_key) < 32:

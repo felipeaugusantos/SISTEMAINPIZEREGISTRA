@@ -18,7 +18,7 @@ def test_telas_de_autenticacao_carregam_o_script_que_aplica_a_marca() -> None:
     assert "/v1/tenant/branding.css" in script
     for tela in TELAS:
         html = (WEB / f"{tela}.html").read_text(encoding="utf-8")
-        assert "/static/auth-pages.js?v=6" in html, tela
+        assert "/static/auth-pages.js?v=8" in html, tela
 
 
 def test_css_da_marca_libera_a_logo_propria_nas_telas_de_autenticacao() -> None:
@@ -31,7 +31,7 @@ def test_cor_do_escritorio_chega_aos_controles_das_telas_de_autenticacao() -> No
     # Revisão do Codex no PR #154: só --forest não era usado por essas telas.
     css = css_marca({"cor_primaria": "#123abc"})
     assert "--portal-primary:#123abc" in css
-    assert ".auth-card button,.auth-card .primary-button{background:#123abc}" in css
+    assert ".auth-card button,.auth-card .primary-button{background:#123abc;color:#fff}" in css
     assert "--portal-primary" not in css_marca({"cor_primaria": "#123abc"}, painel=True)
 
 

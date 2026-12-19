@@ -18,6 +18,8 @@ from sqlalchemy.orm import selectinload
 from app.auditing import criar_evento_auditoria
 from app.auth import (
     UsuarioAtualDep,
+    consumir_codigo_recuperacao,
+    consumir_totp,
     criar_sessao,
     definir_cookies_sessao,
     exigir_csrf,
@@ -33,12 +35,16 @@ from app.models import (
 from app.permissions import destino_inicial
 from app.proxy import cliente_ip
 from app.ratelimit import RateLimiter
-from app.security_ext import proteger_segredo, revelar_segredo, validar_totp, versao_chave_atual
+from app.security_ext import proteger_segredo, revelar_segredo, versao_chave_atual
 from app.settings import get_settings
 from app.tenancy import aplicar_contexto_tenant
 
 router = APIRouter(prefix="/v1/auth/social", tags=["autenticacao-social"])
 limitar_oauth = RateLimiter(limite=20, janela_segundos=300, escopo="oauth")
+# Auditoria externa A02: a conclusão do MFA social não tinha limite próprio. Limite por IP e,
+# principalmente, por desafio: estourou, o desafio é queimado e a pessoa precisa refazer o login.
+limitar_mfa_social_ip = RateLimiter(limite=10, janela_segundos=300, escopo="oauth-mfa-ip", sensivel=True)
+limitar_mfa_social_desafio = RateLimiter(limite=5, janela_segundos=600, escopo="oauth-mfa-desafio", sensivel=True)
 MFA_COOKIE = "zr_oauth_mfa"
 OAUTH_BROWSER_COOKIE = "zr_oauth_browser"
 
@@ -381,7 +387,7 @@ async def _concluir_sessao(
     destino: str,
 ) -> None:
     usuario.ultimo_login_em = datetime.now(UTC)
-    sessao, token, csrf = criar_sessao(usuario.id, request)
+    sessao, token, csrf = criar_sessao(usuario.id, request, senha_versao=usuario.senha_versao or 1)
     session.add(sessao)
     await _auditar(session, request, usuario, "OAUTH_LOGIN", provedor)
     await session.commit()
@@ -518,6 +524,21 @@ async def callback(
     return resposta
 
 
+async def _consumir_desafio_mfa(session: AsyncSession, tentativa: TentativaOAuth, token_hash: str) -> bool:
+    """Consome (apaga) o desafio de MFA social de forma atômica; True se esta chamada o consumiu.
+
+    DELETE condicional em vez de UPDATE ... SET mfa_token_hash = NULL: a política de RLS de
+    tentativas_oauth só enxerga a linha enquanto o token casa com o contexto, e o PostgreSQL também
+    aplica a política de SELECT à linha NOVA de um UPDATE que lê colunas -- o token nulo era
+    recusado (violação de RLS). O DELETE não tem verificação de linha nova e continua atômico:
+    duas conclusões simultâneas disputam a linha e só uma afeta 1 linha.
+    """
+    resultado = await session.execute(
+        delete(TentativaOAuth).where(TentativaOAuth.id == tentativa.id, TentativaOAuth.mfa_token_hash == token_hash)
+    )
+    return resultado.rowcount == 1
+
+
 @router.post("/mfa")
 async def concluir_mfa(
     dados: CodigoMfaSocialInput,
@@ -525,6 +546,7 @@ async def concluir_mfa(
     response: Response,
     session: AsyncSession = Depends(get_session),
 ) -> dict:
+    limitar_mfa_social_ip.aplicar(cliente_ip(request))
     token = request.cookies.get(MFA_COOKIE, "")
     token_hash = hash_token(token)
     await aplicar_contexto_autenticacao(session, "oauth_mfa", token_hash)
@@ -548,19 +570,28 @@ async def concluir_mfa(
     # autoflush do SQLAlchemy grava a mudança fora do contexto de RLS
     # correto (StaleDataError ou escrita silenciosamente descartada).
     await aplicar_contexto_tenant(session, usuario.organizacao_id, superadmin=usuario.superadmin)
+    try:
+        limitar_mfa_social_desafio.aplicar(token_hash)
+    except HTTPException:
+        # Tentativas demais neste desafio: queima (apaga) o desafio -- não adianta tentar de outro IP.
+        await _consumir_desafio_mfa(session, tentativa, token_hash)
+        await session.commit()
+        raise
     codigo = dados.codigo.strip().upper()
     segredo_mfa = revelar_segredo(usuario.mfa_segredo or "")
-    valido = validar_totp(segredo_mfa, codigo)
+    valido = await consumir_totp(session, usuario, segredo_mfa, codigo)
     hash_codigo = hash_token(codigo)
     if not valido and hash_codigo in (usuario.codigos_recuperacao or []):
-        usuario.codigos_recuperacao = [item for item in usuario.codigos_recuperacao if item != hash_codigo]
-        valido = True
+        valido = await consumir_codigo_recuperacao(session, usuario, hash_codigo)
     if not valido:
         raise HTTPException(status_code=401, detail="Codigo MFA invalido")
     if usuario.mfa_segredo_versao != versao_chave_atual():
         usuario.mfa_segredo = proteger_segredo(segredo_mfa)
         usuario.mfa_segredo_versao = versao_chave_atual()
-    tentativa.mfa_token_hash = None
+    # Reivindica o desafio: duas conclusões simultâneas com o mesmo cookie disputam a linha;
+    # só uma a consome, a outra recebe 401 (auditoria A02).
+    if not await _consumir_desafio_mfa(session, tentativa, token_hash):
+        raise HTTPException(status_code=401, detail="Desafio MFA expirado")
     destino = _destino_da_conta(usuario, tentativa.destino)
     await _concluir_sessao(session, request, response, usuario, tentativa.provedor, destino)
     response.delete_cookie(MFA_COOKIE, path="/v1/auth/social")

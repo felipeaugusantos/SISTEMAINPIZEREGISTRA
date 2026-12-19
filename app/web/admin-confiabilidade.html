@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Confiabilidade — Zé Registra</title>
-  <link rel="stylesheet" href="/static/styles.css?v=67">
+  <link rel="stylesheet" href="/static/styles.css?v=73">
   <link rel="stylesheet" href="/static/admin-confiabilidade.css?v=1">
-  <script src="/static/admin-shell.js?v=56" defer></script>
+  <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
+  <link rel="stylesheet" href="/static/confiabilidade-zr.css?v=1">
+  <script src="/static/admin-shell.js?v=62" defer></script>
   <script src="/static/vendor/qrcode.min.js" defer></script>
-  <script src="/static/admin-confiabilidade.js?v=10" defer></script>
+  <script src="/static/admin-confiabilidade.js?v=11" defer></script>
 </head>
 <body class="admin-body" data-admin-section="reliability">
   <main class="admin-main admin-dashboard">
@@ -166,6 +168,10 @@
       <p>Bloqueie um lead para impedir o descarte enquanto houver obrigação legal ou operacional.</p>
       <form id="legal-hold-form" class="reliability-form">
         <div class="user-fields">
+          <label class="field-full">Buscar lead <small>(nome, empresa, e-mail ou telefone) — selecione para preencher o ID</small><input id="legal-hold-busca" type="search" autocomplete="off" placeholder="Nome, empresa, e-mail ou telefone"></label>
+          <p id="legal-hold-busca-status" class="section-hint" role="status"></p>
+          <ul id="legal-hold-busca-resultados" class="consulta-cliente-resultados"></ul>
+          <p id="legal-hold-selecionado" class="status-message success" hidden></p>
           <label>ID do lead<input name="lead_id" type="number" min="1" required></label>
           <label class="field-full">Motivo do bloqueio<input name="motivo" minlength="20" maxlength="1000" required></label>
         </div>

@@ -135,7 +135,7 @@ class _ArquivoFake:
     endpoints de material de marca realmente leem (size/filename/content_type
     e read() assíncrono)."""
 
-    def __init__(self, conteudo: bytes = b"conteudo-fake", filename: str = "logo.png") -> None:
+    def __init__(self, conteudo: bytes = b"\x89PNG\r\n\x1a\nconteudo-fake", filename: str = "logo.png") -> None:
         self.size = len(conteudo)
         self.filename = filename
         self.content_type = "image/png"
@@ -772,11 +772,14 @@ def test_login_cliente_bloqueia_conta_apos_5_tentativas_mesmo_com_ips_diferentes
                 "server": ("testserver", 80),
             }
         )
+        sessao = FakeSession([FakeResult(scalar=cliente)])
         with pytest.raises(HTTPException) as exc_info:
-            asyncio.run(login_cliente(dados, request, Response(), FakeSession([FakeResult(scalar=cliente)])))
+            asyncio.run(login_cliente(dados, request, Response(), sessao))
         assert exc_info.value.status_code == 401
-        assert cliente.tentativas_falhas == (tentativa + 1) % 5
-    assert cliente.bloqueado_ate is not None
+        # Auditoria S05: cada falha vira um UPDATE atômico no banco (a contagem até 5 e o bloqueio
+        # saem do SQL, verificados contra PostgreSQL em tests/test_falhas_login_postgres.py).
+        assert sum(1 for c in sessao.executados if "UPDATE clientes_portal" in str(c)) == 1
+        assert cliente.tentativas_falhas == 0  # nada somado em Python
 
     cliente_bloqueado = ClientePortal(
         id=1,
@@ -801,11 +804,12 @@ def test_login_cliente_bloqueia_conta_apos_5_tentativas_mesmo_com_ips_diferentes
         }
     )
     dados_certos = ClienteLogin(email="cliente@empresa.com.br", senha="Senha-Correta-123")
+    sessao_bloqueada = FakeSession([FakeResult(scalar=cliente_bloqueado)])
     with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(
-            login_cliente(dados_certos, request_final, Response(), FakeSession([FakeResult(scalar=cliente_bloqueado)]))
-        )
+        asyncio.run(login_cliente(dados_certos, request_final, Response(), sessao_bloqueada))
     assert exc_info.value.status_code == 401
+    # conta já bloqueada: nenhuma tentativa é contada nem o bloqueio é prolongado
+    assert not [c for c in sessao_bloqueada.executados if "UPDATE clientes_portal" in str(c)]
 
 
 def test_login_cliente_com_sucesso_zera_tentativas_e_gera_par_csrf() -> None:
@@ -1843,14 +1847,18 @@ def test_redefinir_acesso_portal_revoga_sessoes_e_limpa_cookies() -> None:
     sessao_antiga = SessaoClientePortal(
         id=9, cliente_id=cliente.id, token_hash="hash-antigo", expira_em=datetime(2099, 1, 1, tzinfo=UTC)
     )
-    session = FakeSession([FakeResult(scalar=registro), FakeResult(itens=[sessao_antiga])], objetos_get=[cliente])
+    # Ordem: SELECT do token (scalar), UPDATE ... RETURNING id (first), SELECT
+    # das sessões a revogar. O cliente vem por session.get.
+    session = FakeSession(
+        [FakeResult(scalar=registro), FakeResult(itens=[(registro.id,)]), FakeResult(itens=[sessao_antiga])],
+        objetos_get=[cliente],
+    )
     dados = RecuperacaoRedefinicao(token="token-valido-com-tamanho-suficiente", nova_senha="Senha-Correta-123")
     response = Response()
 
     resultado = asyncio.run(redefinir_acesso_portal(dados, _request(), response, session))
 
     assert resultado["status"] == "ok"
-    assert registro.usado_em is not None
     assert sessao_antiga.revogada_em is not None
     cookies = response.headers.getlist("set-cookie")
     assert any("zr_client_session=" in cookie for cookie in cookies)

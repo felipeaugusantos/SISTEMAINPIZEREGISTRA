@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from fastapi.testclient import TestClient
 
 from app.auth import obter_usuario_atual
@@ -64,7 +66,7 @@ def test_admin_leads_requires_authentication() -> None:
     assert response.status_code == 200
     assert "Leads e pesquisas" in response.text
     assert 'data-admin-section="leads"' in response.text
-    assert "/static/admin-leads.css?v=12" in response.text
+    assert "/static/admin-leads.css?v=20" in response.text
     assert client.get("/static/admin-leads.css").status_code == 200
     script = client.get("/static/lead-dialog.js")
     assert "renderPropostas" in script.text
@@ -135,13 +137,15 @@ def test_central_relatorios_exige_permissao_de_modulo_e_lista_mvp() -> None:
 
     script = client.get("/static/admin-relatorios.js")
     assert script.status_code == 200
-    assert 'fetch("/v1/auth/me")' in script.text
+    assert "window.ZRAdminSession.load()" in script.text
+    assert "user.permissoes_efetivas" in script.text
     assert 'permissions.has(link.dataset.linkPermission)' in script.text
+    assert 'id="reports-retry"' in response.text
     estilos = client.get("/static/admin-relatorios.css")
     assert estilos.status_code == 200
     shell = client.get("/static/admin-shell.js")
     assert 'id: "reports"' in shell.text
-    assert "permissions.some(permission => user.permissoes.includes(permission))" in shell.text
+    assert "permissions.some(temPermissao)" in shell.text
     _limpar_auth()
 
 
@@ -748,6 +752,26 @@ def test_tela_de_leads_permite_distribuir_sem_responsavel_em_lote() -> None:
     assert "botao.hidden = !state.canManage || state.semResponsavel === 0;" in script
 
 
+def test_crm_atalho_contatos_respeita_permissao_e_plano() -> None:
+    cliente = TestClient(app)
+    casos = (
+        (usuario_teste(perfil="operador", permissoes={"crm.view"}), False),
+        (usuario_teste(perfil="operador", permissoes={"crm.view", "leads.view"}), True),
+        (usuario_teste(perfil="administrador"), True),
+        (replace(usuario_teste(perfil="administrador"), modulos_plano=frozenset({"crm"})), False),
+    )
+    try:
+        for usuario, autorizado in casos:
+            app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
+            crm = cliente.get("/admin/crm")
+            assert crm.status_code == 200
+            assert ('id="crm-open-contacts" hidden' in crm.text) is not autorizado
+            assert 'id="crm-open-contacts"' in crm.text
+            assert cliente.get("/admin/pesquisas").status_code == (200 if autorizado else 403)
+    finally:
+        _limpar_auth()
+
+
 def test_crm_abre_contato_usa_a_mesma_tela_do_lead() -> None:
     page = (web_dir / "admin-crm.html").read_text(encoding="utf-8")
     script = (web_dir / "static" / "admin-crm.js").read_text(encoding="utf-8")
@@ -757,7 +781,7 @@ def test_crm_abre_contato_usa_a_mesma_tela_do_lead() -> None:
     for html in (page, leads):
         assert '/static/lead-dialog.js?' in html
         assert 'id="lead-workspace"' in html
-        assert '<dialog id="lead-dialog" class="lead-dialog">' in html
+        assert '<dialog id="lead-dialog" class="lead-dialog"' in html
         assert 'id="lead-dialog-content"' in html
     assert "/static/admin-leads.js" not in page
     assert 'id="leads-list"' not in page
@@ -964,7 +988,7 @@ def test_producao_expoe_paginacao_da_auditoria() -> None:
     assert "PrÃ³xima" not in html
     assert 'class="lead-pagination"' in html
     assert "styles.css?v=" in html
-    assert "admin-producao.js?v=13" in html
+    assert "admin-producao.js?v=15" in html
     assert "pageSize: 10" in javascript
     assert "limite_auditoria" in javascript
     assert "deslocamento_auditoria" in javascript
@@ -1051,7 +1075,7 @@ def test_institutional_pages() -> None:
 def test_confiabilidade_expoe_reprocessamento_dos_agentes() -> None:
     pagina = (web_dir / "admin-confiabilidade.html").read_text(encoding="utf-8")
 
-    assert "admin-confiabilidade.js?v=10" in pagina
+    assert "admin-confiabilidade.js?v=11" in pagina
     assert 'data-job="registrabilidade.reprocessar_agentes"' in pagina
     assert "Reprocessar agentes pendentes" in pagina
 
@@ -1131,7 +1155,7 @@ def test_admin_leads_oculta_notas_e_tags_sem_permissao_pii() -> None:
     script = "\n".join((web_dir / "static" / name).read_text(encoding="utf-8")
                        for name in ("admin-leads.js", "lead-dialog.js"))
 
-    assert "admin-leads.js?v=76" in page
+    assert "admin-leads.js?v=88" in page
     assert '${state.canPii ? `<label><span>Tags' in script
     assert '${state.canPii ? `<label class="lead-notes">' in script
     assert "if (state.canPii) {" in script
@@ -1173,3 +1197,26 @@ def test_admin_leads_filtro_de_origem_cobre_todos_os_valores_do_backend() -> Non
     for valor in ("landing", "importacao", "prospeccao", "operador"):
         assert f'value="{valor}"' in page
         assert f"{valor}:" in script
+
+
+def test_portal_cliente_detalhe_do_processo_com_rastreamento_de_11_etapas() -> None:
+    page = (web_dir / "portal-cliente.html").read_text(encoding="utf-8")
+    script = (web_dir / "static" / "portal-processo.js").read_text(encoding="utf-8")
+    styles = (web_dir / "static" / "portal-processo.css").read_text(encoding="utf-8")
+    portal_script = (web_dir / "static" / "portal-cliente.js").read_text(encoding="utf-8")
+    tokens = (web_dir / "static" / "styles.css").read_text(encoding="utf-8")
+
+    assert 'id="processo-detalhe"' in page and "portal-processo.js" in page
+    assert "data-processo-detalhe" in portal_script
+    for etapa in ("Início", "Coleta de Infos", "Conferência", "Pagamento da Taxa", "Formulário e Tese",
+                  "Protocolo", "Aguardando Publicação", "Exame Formal", "Oposição", "Exame de Mérito", "Decisão"):
+        assert f'"{etapa}"' in script
+    assert "Pedido definitivamente arquivado" in page
+    assert "Documentos aguardando aprovação interna para disponibilização." in script
+    # CSP style-src 'self': posição por classe, nunca por atributo style.
+    assert "style=" not in script and ".zr-pos-90" in styles and ".zr-fill-100" in styles
+    # Neon é exclusivo de botão de ação principal.
+    assert "00D15C" not in styles.upper() and "--zr-neon: #00D15C" in tokens
+    # Desfechos terminais (arquivado/inexistente) não exibem a régua e respostas antigas são descartadas.
+    assert "inexistente" in script and "Pedido considerado inexistente" in script
+    assert "geracao" in script and "minha !== geracao" in script

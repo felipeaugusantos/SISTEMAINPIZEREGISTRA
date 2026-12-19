@@ -14,8 +14,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import StreamingResponse
-from sqlalchemy import func, or_, select, update
+from fastapi.responses import Response, StreamingResponse
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.juridico import FUSO_BRASIL
@@ -46,6 +46,7 @@ from app.models import (
     StatusProspect,
     SupressaoProspeccao,
 )
+from app.prospeccao_cache_rfb import importacao_abandonada as _importacao_abandonada
 from app.prospeccao_triagem import DISCLAIMER_TRIAGEM, extrair_marca_candidata
 from app.proxy import cliente_ip
 from app.queueing import enfileirar
@@ -482,6 +483,154 @@ async def exportar_prospects(
         iter((conteudo,)),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="prospects.csv"'},
+    )
+
+
+COLUNAS_XLSX = (
+    ("Razão social", 38),
+    ("Nome fantasia", 30),
+    ("CNPJ", 20),
+    ("CNAE", 12),
+    ("Atividade (CNAE)", 42),
+    ("Porte", 12),
+    ("Situação cadastral", 18),
+    ("Abertura", 12),
+    ("UF", 6),
+    ("Cidade", 22),
+    ("Telefone", 18),
+    ("E-mail", 30),
+    ("Site", 28),
+    ("Situação no radar", 18),
+    ("Score", 8),
+    ("Campanha", 10),
+    ("Cadastrado em", 18),
+)
+
+
+def _cnpj_formatado(valor: str | None) -> str:
+    digitos = _digitos(valor)
+    if len(digitos) != 14:
+        return valor or ""
+    return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
+
+
+def _texto_para_excel(valor: object) -> str:
+    """Remove os caracteres de controle que o formato XLSX proíbe (ex.: tabulação vertical vinda de importação)."""
+    from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+
+    return ILLEGAL_CHARACTERS_RE.sub("", "" if valor is None else str(valor))
+
+
+def _celula_texto(planilha, linha: int, coluna: int, valor: object):
+    """Grava como TEXTO: sem isso o Excel trataria um valor que começa com '=', '+', '-' ou '@' como fórmula."""
+    celula = planilha.cell(row=linha, column=coluna, value=_texto_para_excel(valor))
+    celula.data_type = "s"
+    return celula
+
+
+def montar_planilha_prospects(prospects: list[Prospect]) -> bytes:
+    """Planilha Excel (.xlsx) com os dados das empresas: cabeçalho fixo, filtros e larguras legíveis."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    livro = Workbook()
+    planilha = livro.active
+    planilha.title = "Empresas"
+    for coluna, (titulo, largura) in enumerate(COLUNAS_XLSX, start=1):
+        celula = planilha.cell(row=1, column=coluna, value=titulo)
+        celula.font = Font(bold=True, color="FFFFFF")
+        celula.fill = PatternFill("solid", fgColor="1F6F54")
+        celula.alignment = Alignment(vertical="center", wrap_text=True)
+        planilha.column_dimensions[get_column_letter(coluna)].width = largura
+    planilha.freeze_panes = "A2"
+    for linha, prospect in enumerate(prospects, start=2):
+        textos = (
+            prospect.razao_social,
+            prospect.nome_fantasia,
+            _cnpj_formatado(prospect.cnpj),
+            prospect.cnae_principal,
+            descricao_cnae(prospect.cnae_principal),
+            prospect.porte,
+            prospect.situacao_cadastral,
+        )
+        for coluna, valor in enumerate(textos, start=1):
+            _celula_texto(planilha, linha, coluna, valor)
+        if prospect.data_abertura:
+            planilha.cell(row=linha, column=8, value=prospect.data_abertura).number_format = "DD/MM/YYYY"
+        for coluna, valor in enumerate(
+            (prospect.uf, prospect.cidade, prospect.telefone, prospect.email, prospect.site, prospect.status), start=9
+        ):
+            _celula_texto(planilha, linha, coluna, valor)
+        if prospect.score is not None:
+            planilha.cell(row=linha, column=15, value=float(prospect.score)).number_format = "0.0"
+        if prospect.campanha_id is not None:
+            planilha.cell(row=linha, column=16, value=prospect.campanha_id)
+        if prospect.criado_em is not None:
+            local = prospect.criado_em.astimezone(FUSO_BRASIL).replace(tzinfo=None)  # o Excel não aceita fuso
+            planilha.cell(row=linha, column=17, value=local).number_format = "DD/MM/YYYY HH:MM"
+    planilha.auto_filter.ref = f"A1:{get_column_letter(len(COLUNAS_XLSX))}{max(len(prospects) + 1, 2)}"
+    saida = io.BytesIO()
+    livro.save(saida)
+    return saida.getvalue()
+
+
+@router.get("/exportar.xlsx")
+async def exportar_prospects_excel(
+    request: Request,
+    session: SessionDep,
+    usuario: ProspeccaoExportDep,
+    busca: Annotated[str | None, Query(max_length=200)] = None,
+    status_prospect: Annotated[str | None, Query(alias="status")] = None,
+    uf: Annotated[list[str] | None, Query(max_length=2)] = None,
+    cidade: Annotated[list[str] | None, Query(max_length=120)] = None,
+    cnae_principal: Annotated[str | None, Query(max_length=10)] = None,
+    responsavel_id: Annotated[int | None, Query(ge=1)] = None,
+    campanha_id: Annotated[int | None, Query(ge=1)] = None,
+) -> Response:
+    """Exporta para Excel até 5.000 empresas visíveis à organização do usuário, com os mesmos filtros da tela."""
+    filtros = _filtros_prospects(
+        usuario, busca, status_prospect, uf, cidade, cnae_principal, responsavel_id, campanha_id
+    )
+    prospects = (
+        (
+            await session.execute(
+                select(Prospect)
+                .where(*filtros)
+                .order_by(Prospect.criado_em.desc(), Prospect.id.desc())
+                .limit(5000)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    conteudo = montar_planilha_prospects(list(prospects))
+    _auditar(
+        session,
+        request,
+        usuario,
+        "exportar_prospects",
+        "prospects:xlsx",
+        {
+            "quantidade": len(prospects),
+            "limite": 5000,
+            "filtros": {
+                "busca": busca,
+                "status": status_prospect,
+                "uf": uf or [],
+                "cidade": cidade or [],
+                "cnae_principal": cnae_principal,
+                "responsavel_id": responsavel_id,
+                "campanha_id": campanha_id,
+            },
+        },
+    )
+    await session.commit()
+    nome = f"empresas-prospeccao-{datetime.now(UTC).astimezone(FUSO_BRASIL):%Y-%m-%d}.xlsx"
+    return Response(
+        content=conteudo,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{nome}"', "Cache-Control": "no-store"},
     )
 
 
@@ -997,12 +1146,18 @@ async def criar_campanha(
 
 @router_campanhas.delete("/campanhas/{campanha_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def excluir_campanha(
-    campanha_id: int, request: Request, session: SessionDep, usuario: ProspeccaoManageDep
+    campanha_id: int,
+    request: Request,
+    session: SessionDep,
+    usuario: ProspeccaoManageDep,
+    excluir_prospects: Annotated[bool, Query()] = False,
 ) -> None:
-    """Exclui a campanha. Os prospects já gerados por ela não são apagados --
+    """Exclui a campanha. Por padrão os prospects já gerados por ela não são apagados --
     só perdem o vínculo (fk_prospects_campanha_id é ON DELETE SET NULL),
-    continuam no radar normalmente. Bloqueado enquanto a coleta está em
-    andamento (status "ativa") para não apagar a campanha embaixo de um job
+    continuam no radar normalmente. Com ``excluir_prospects=true`` as empresas coletadas
+    pela campanha também são excluídas, EXCETO as que já viraram lead ou empresa do CRM
+    (essas ficam: o trabalho comercial delas não se perde). Bloqueado enquanto a coleta
+    está em andamento (status "ativa") para não apagar a campanha embaixo de um job
     que ainda vai tentar atualizá-la."""
     campanha = (
         await session.execute(
@@ -1015,7 +1170,43 @@ async def excluir_campanha(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Campanha não encontrada")
     if campanha.status == "ativa":
         raise HTTPException(422, "Não é possível excluir uma campanha com coleta em andamento.")
-    _auditar(session, request, usuario, "excluir_campanha_prospeccao", f"campanha:{campanha.id}", {"nome": campanha.nome})
+    excluidos = mantidos = 0
+    if excluir_prospects:
+        # Antes de apagar a campanha: depois dela o vínculo (campanha_id) vira nulo e não dá mais para achá-los.
+        da_campanha = (Prospect.organizacao_id == usuario.organizacao_id, Prospect.campanha_id == campanha.id)
+        mantidos = (
+            await session.execute(
+                select(func.count())
+                .select_from(Prospect)
+                .where(
+                    *da_campanha,
+                    or_(
+                        Prospect.lead_id.is_not(None),
+                        Prospect.empresa_crm_id.is_not(None),
+                        Prospect.status == StatusProspect.CONVERTIDO_LEAD.value,
+                    ),
+                )
+            )
+        ).scalar_one()
+        resultado = await session.execute(
+            delete(Prospect)
+            .where(
+                *da_campanha,
+                Prospect.lead_id.is_(None),
+                Prospect.empresa_crm_id.is_(None),
+                Prospect.status != StatusProspect.CONVERTIDO_LEAD.value,
+            )
+            .execution_options(synchronize_session=False)
+        )
+        excluidos = resultado.rowcount or 0
+    _auditar(
+        session,
+        request,
+        usuario,
+        "excluir_campanha_prospeccao",
+        f"campanha:{campanha.id}",
+        {"nome": campanha.nome, "prospects_excluidos": excluidos, "prospects_preservados": mantidos},
+    )
     await session.delete(campanha)
     await session.commit()
 
@@ -1083,13 +1274,24 @@ async def coletar_campanha(
     # o status "ativa" acima impede dois disparos concorrentes.
     versao_execucao = campanha.encerrada_em.isoformat() if campanha.encerrada_em else datetime.now(UTC).date().isoformat()
 
-    job = await enfileirar(
-        "prospeccao.coletar_campanha",
-        {"campanha_id": campanha.id, "organizacao_id": usuario.organizacao_id},
-        idempotency_key=f"{campanha.id}:{versao_execucao}",
-    )
+    # Auditoria A06: o job era enfileirado ANTES de gravar o status; o worker podia pegá-lo enquanto a
+    # campanha ainda estava "pausada"/"concluida", ou o commit falhar com o job já na fila. Grava
+    # primeiro, enfileira depois; se enfileirar falhar, o status anterior é restaurado.
+    status_anterior, encerrada_anterior = campanha.status, campanha.encerrada_em
     campanha.status = "ativa"
     campanha.encerrada_em = None
+    await session.commit()
+    try:
+        job = await enfileirar(
+            "prospeccao.coletar_campanha",
+            {"campanha_id": campanha.id, "organizacao_id": usuario.organizacao_id},
+            idempotency_key=f"{campanha.id}:{versao_execucao}",
+        )
+    except Exception:
+        campanha.status = status_anterior
+        campanha.encerrada_em = encerrada_anterior
+        await session.commit()
+        raise
     _auditar(session, request, usuario, "coletar_campanha_prospeccao", f"campanha:{campanha.id}", {"job_id": job.get("id")})
     await session.commit()
     return {"job_id": job.get("id"), "duplicado": job.get("duplicado", False)}
@@ -1318,8 +1520,6 @@ async def dashboard_prospeccao(
 # a conexão caiu).
 
 
-def _importacao_abandonada(execucao: ImportacaoCnpjRfb) -> bool:
-    return not execucao.etapa_atual and datetime.now(UTC) - execucao.solicitado_em > timedelta(hours=1)
 
 
 @router_campanhas.post(
@@ -1338,6 +1538,8 @@ async def disparar_importacao_cnpj_rfb(
         em_andamento.status = "erro"
         em_andamento.erro = "Importação abandonada: nenhum progresso registrado pelo worker."
         em_andamento.concluido_em = datetime.now(UTC)
+        # Zera o token para cercar o worker antigo (revisão do Codex, PR #172).
+        em_andamento.worker_token = None
         await session.flush()
     elif em_andamento is not None:
         raise HTTPException(422, "Já existe uma importação em andamento -- aguarde terminar antes de disparar outra.")

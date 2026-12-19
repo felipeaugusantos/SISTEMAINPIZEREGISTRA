@@ -1,0 +1,5 @@
+.lead-pagination { flex-wrap: wrap; }
+.lead-pagination input { width: 5.5rem; min-height: 40px; }
+.lead-returned { outline: 2px solid var(--forest, #008037); outline-offset: -2px; }
+.admin-body .prospeccao-pagination { flex-wrap: wrap; }
+.admin-body .prospeccao-table-wrap { position: relative; }

@@ -6,7 +6,7 @@ const adminSections = [
   { id: "consulta", label: "Consulta de marcas", href: "/admin/consulta", symbol: "CM", permission: "leads.view", parent: "comercial" },
   { id: "figurativa", label: "Busca figurativa", href: "/admin/figurativa", symbol: "BF", permission: "leads.view", parent: "comercial" },
   { id: "leads", label: "Leads, pesquisas e análises", href: "/admin/pesquisas", symbol: "AN", permission: "leads.view", parent: "comercial" },
-  { id: "crm", label: "CRM", href: "/admin/crm", symbol: "CR", permission: "leads.view", parent: "comercial" },
+  { id: "crm", label: "CRM", href: "/admin/crm", symbol: "CR", permission: "crm.view", parent: "comercial" },
   { id: "assistente", label: "Zezinho das Marcas", href: "/admin/assistente", symbol: "IA", permission: "*", parent: "comercial" },
   { id: "prospeccao", label: "Radar de Prospecção", href: "/admin/prospeccao", symbol: "RP", permission: "prospeccao.view", parent: "comercial" },
   { id: "finance", label: "Financeiro", href: "/admin/financeiro", symbol: "FI", permission: "finance.view" },
@@ -30,11 +30,13 @@ const adminSections = [
   { id: "configuracao", label: "Configuração", href: "/admin/configuracao/regras-automaticas", symbol: "CG", permission: "leads.view" },
   { id: "reliability", label: "Confiabilidade e LGPD", href: "/admin/confiabilidade", symbol: "CF", permission: "production.manage", parent: "configuracao" },
   { id: "observability", label: "Observabilidade", href: "/admin/observabilidade", symbol: "OB", permission: "production.view", profiles: ["administrador", "tech"], parent: "configuracao" },
+  { id: "monitoramento", label: "Monitoramento de uso", href: "/admin/monitoramento", symbol: "MU", permission: "production.view", profiles: ["administrador", "tech"], parent: "configuracao" },
   { id: "config-regras", label: "Regras automáticas", href: "/admin/configuracao/regras-automaticas", symbol: "RA", permission: "leads.view", parent: "configuracao" },
   { id: "config-propostas", label: "Modelo de propostas", href: "/admin/configuracao/modelo-propostas", symbol: "PR", permission: "leads.view", parent: "configuracao" },
   { id: "config-email-leads", label: "Modelo de e-mail (leads)", href: "/admin/configuracao/modelo-email-leads", symbol: "EM", permission: "leads.view", parent: "configuracao" },
   { id: "config-script-atendimento", label: "Script de atendimento", href: "/admin/configuracao/script-atendimento", symbol: "SC", permission: "leads.view", parent: "configuracao" },
   { id: "config-rpi", label: "Consulta RPI", href: "/admin/configuracao/consulta-rpi?v=7", symbol: "RPI", permission: "rpi.view", parent: "configuracao" },
+  { id: "config-whatsapp", label: "WhatsApp e consentimentos", href: "/admin/configuracao/whatsapp", symbol: "WA", permission: "leads.view", parent: "configuracao" },
   { id: "config-clicksign", label: "Clicksign", href: "/admin/configuracao/clicksign", symbol: "CS", permission: "production.view", parent: "configuracao" },
   { id: "config-onboarding", label: "Onboarding SaaS", href: "/admin/configuracao/onboarding", symbol: "ON", permission: "dashboard.view", parent: "configuracao", superadmin: true },
   { id: "config-feature-flags", label: "Feature flags", href: "/admin/feature-flags", symbol: "FF", permission: "dashboard.view", parent: "configuracao", superadmin: true },
@@ -69,6 +71,39 @@ function navSymbolMarkup(section) {
 
 function readCookie(name) { return decodeURIComponent(document.cookie.split("; ").find(x => x.startsWith(`${name}=`))?.split("=").slice(1).join("=") || ""); }
 const originalFetch = window.fetch.bind(window);
+
+// Uma consulta por página: o cabeçalho e os módulos podem compartilhar
+// o resultado. Se falhar, uma nova tentativa volta ao servidor.
+let consultaSessaoAdmin = null;
+window.ZRAdminSession = {
+  load() {
+    if (!consultaSessaoAdmin) {
+      consultaSessaoAdmin = (async () => {
+        const resposta = await originalFetch("/v1/auth/me");
+        if (!resposta.ok) {
+          const dados = await resposta.json().catch(() => null);
+          const erro = new Error("Não foi possível consultar a sessão.");
+          erro.status = resposta.status;
+          erro.detail = dados?.detail;
+          throw erro;
+        }
+        const usuario = await resposta.json();
+        if (typeof usuario?.nome !== "string" || typeof usuario?.perfil !== "string") {
+          throw new Error("Resposta da sessão inválida.");
+        }
+        return usuario;
+      })().then(usuario => {
+        aplicarSessaoAdmin(usuario);
+        return usuario;
+      }).catch(erro => {
+        consultaSessaoAdmin = null;
+        mostrarFalhaSessaoAdmin(erro);
+        throw erro;
+      });
+    }
+    return consultaSessaoAdmin;
+  },
+};
 window.fetch = async (input, init = {}) => {
   const method = (init.method || "GET").toUpperCase();
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) init.headers = { ...(init.headers || {}), "X-CSRF-Token": readCookie("zr_csrf") };
@@ -93,19 +128,42 @@ window.fetch = async (input, init = {}) => {
 // (/v1/auth/me -> organizacao.marca); a organização padrão sem nada
 // configurado ("propria" falso) mantém a identidade de sempre.
 const NOME_PLATAFORMA = "Zé Registra";
-function aplicarMarcaDoEscritorio(marca) {
+// Arte original única na barra lateral, cabeçalho móvel e assistente flutuante.
+const ADMIN_CHARACTER_URL = "/static/assets/personagem.png?v=1";
+function aplicarMarcaDoEscritorio(marca, organizacaoSlug) {
   if (!marca?.propria) return;
   document.querySelectorAll(".admin-sidebar-brand .brand-wordmark, .admin-mobile-header .brand-wordmark").forEach(el => {
     el.textContent = marca.nome;
   });
-  if (marca.logo_url) {
-    document.querySelectorAll(".admin-sidebar-brand .brand-avatar, .admin-mobile-header .brand-avatar").forEach(img => {
+  document.querySelectorAll(".zr-logo-link").forEach(link => link.setAttribute("aria-label", `${marca.nome} - Centro de Operações`));
+  // Escritório com nome próprio e sem logo utilizável: o nome vira o texto visível da marca.
+  const semLogoProprio = !marca.logo_url || (location.hostname === "app.zeregistra.com.br" && organizacaoSlug === "ze-registra");
+  if (semLogoProprio && marca.nome && marca.nome !== NOME_PLATAFORMA) {
+    document.querySelectorAll(".zr-logo-link").forEach(link => {
+      const nome = link.querySelector(".zr-brand-name");
+      if (!nome) return;
+      nome.textContent = marca.nome;
+      nome.hidden = false;
+      link.querySelector(".zr-logo")?.setAttribute("hidden", "");
+    });
+  }
+  // O cadastro da plataforma pode conter um avatar anterior. Preserve a arte
+  // oficial após /me carregar, sem afetar a marca dos demais escritórios.
+  const preservarPersonagem = location.hostname === "app.zeregistra.com.br"
+    && organizacaoSlug === "ze-registra";
+  if (marca.logo_url && !preservarPersonagem) {
+    document.querySelectorAll(".admin-sidebar-brand .brand-avatar, .admin-mobile-header .brand-avatar, .zr-logo").forEach(img => {
       const padrao = img.src;
       img.referrerPolicy = "no-referrer";
       img.alt = marca.nome;
       // Logo externa indisponível: volta ao personagem padrão em vez de
       // deixar o ícone de imagem quebrada (revisão do Codex no PR #153).
-      img.addEventListener("error", () => { img.src = padrao; img.alt = ""; }, { once: true });
+      img.addEventListener("error", () => {
+        img.src = img.classList.contains("zr-logo")
+          ? (document.documentElement.classList.contains("zr-admin-dark") ? ADMIN_DARK_LOGO_URL : ADMIN_LOGO_URL)
+          : padrao;
+        img.alt = "";
+      }, { once: true });
       img.src = marca.logo_url;
     });
   }
@@ -119,132 +177,244 @@ function aplicarMarcaDoEscritorio(marca) {
   document.title = document.title.split(NOME_PLATAFORMA).join(marca.nome);
 }
 
+const ADMIN_LOGO_URL = "/static/assets/ze-registra-logo-tema-claro.png";
+const ADMIN_DARK_LOGO_URL = "/static/assets/ze-registra-logo-tema-escuro.png";
+const ADMIN_THEME_KEY = "zr-panel-theme";
+function lerTemaAdmin() {
+  try {
+    for (const chave of [ADMIN_THEME_KEY, "zr-theme"]) {
+      const tema = localStorage.getItem(chave);
+      if (tema === "light" || tema === "dark") return tema;
+    }
+  } catch { /* A preferência continua disponível nesta página sem armazenamento. */ }
+  return "light";
+}
+
+const ADMIN_DEPARTAMENTOS = ["comercial", "finance", "juridico", "production", "configuracao"];
+
+// Barra superior em 2 níveis (padrão do Centro de Operações): nível 1 com marca,
+// busca rápida (Ctrl+K), notificações e perfil; nível 2 com os departamentos.
+// Os departamentos com subitens abrem um submenu -- todas as telas continuam
+// alcançáveis. Permissões são filtradas depois do /v1/auth/me (mais abaixo).
 function createAdminShell() {
   const routeSection = adminSections.find(section => section.href === location.pathname)?.id;
   const activeSection = routeSection || document.body.dataset.adminSection || "overview";
   document.querySelector(".topbar")?.remove();
 
-  const sidebar = document.createElement("aside");
-  sidebar.className = "admin-sidebar";
-  sidebar.id = "admin-sidebar";
-  sidebar.innerHTML = `
-    <a class="admin-sidebar-brand" href="/admin">
-      <img class="brand-avatar" src="/static/assets/personagem.png" alt="" />
-      <span><strong class="brand-wordmark">Zé Registra<sup>®</sup></strong><small>Centro de operações</small></span>
-    </a>
-    <button id="admin-sidebar-toggle" class="admin-sidebar-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="true" title="Recolher menu">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-      <b class="visually-hidden">Recolher menu lateral</b>
-    </button>
-    <nav class="admin-sidebar-nav" aria-label="Navegação administrativa">
-      <p>Operação</p>
-      ${adminSections.map((section) => {
-        const link = `<a href="${section.href}" data-permission="${section.permission}" title="${section.label}" ${section.parent ? `data-submenu-parent="${section.parent}"` : ""} class="${section.parent ? "admin-nav-subitem " : ""}${section.id === activeSection ? "active" : ""}" ${section.id === activeSection ? 'aria-current="page"' : ""}>
-          <span class="admin-nav-symbol${ADMIN_NAV_ICONS[section.id] ? " admin-nav-icon" : ""}" aria-hidden="true">${navSymbolMarkup(section)}</span>
-          <span>${section.label}</span>
-        </a>`;
-        if (!["comercial", "finance", "juridico", "production", "configuracao"].includes(section.id)) return link;
-        return `<div class="admin-nav-parent-row">${link}<button class="admin-submenu-toggle" type="button" data-submenu-toggle="${section.id}" aria-expanded="true"><span aria-hidden="true">⌄</span><b class="visually-hidden">Recolher submenu ${section.label}</b></button></div>`;
-      }).join("")}
-    </nav>
-    <div class="admin-sidebar-footer">
-      <span><i aria-hidden="true"></i> Ambiente interno</span>
-      <small id="admin-current-user">Carregando conta…</small>
-      <button id="admin-logout" type="button">Sair</button>
-      <a href="/" target="_blank" rel="noopener">Abrir consulta pública</a>
-      <a href="/docs" target="_blank" rel="noopener">API (documentação)</a>
+  const iconeSvg = (conteudo, tamanho = 16) => `<svg class="zr-icon" viewBox="0 0 24 24" width="${tamanho}" height="${tamanho}" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${conteudo}</svg>`;
+  const linkMarkup = (section) => `<a href="${section.href}" data-permission="${section.permission}" data-section-id="${section.id}"${section.parent ? ` data-submenu-parent="${section.parent}"` : ""} data-label="${section.label}" title="${section.label}"${section.id === activeSection ? ' aria-current="page"' : ""} class="${section.parent ? "admin-nav-subitem zr-dept-sublink" : "zr-dept-link"}${section.id === activeSection ? " active" : ""}">${section.parent ? "" : `<span class="zr-dept-icon">${navSymbolMarkup(section)}</span>`}<span>${section.label}</span></a>`;
+
+  const topLevel = adminSections.filter(section => !section.parent);
+  const deptItems = topLevel.map((section) => {
+    const filhos = adminSections.filter(item => item.parent === section.id);
+    const ativo = section.id === activeSection || filhos.some(item => item.id === activeSection);
+    const toggle = filhos.length
+      ? `<button class="zr-dept-toggle" type="button" data-submenu-toggle="${section.id}" aria-haspopup="true" aria-expanded="false" aria-label="Abrir submenu ${section.label}">${iconeSvg('<polyline points="6 9 12 15 18 9"/>', 14)}</button>`
+      : "";
+    const menu = filhos.length ? `<ul class="zr-dept-menu" aria-label="${section.label}">${filhos.map(filho => `<li>${linkMarkup(filho)}</li>`).join("")}</ul>` : "";
+    return `<li class="zr-dept-item${ativo ? " is-active" : ""}" data-dept="${section.id}">${linkMarkup(section)}${toggle}${menu}</li>`;
+  }).join("");
+
+  const header = document.createElement("header");
+  header.className = "zr-header sticky-top admin-shell-header";
+  header.id = "admin-header";
+  header.innerHTML = `
+    <div class="zr-topbar">
+      <div class="zr-brand">
+        <button type="button" class="zr-mobile-toggle" id="btn-mobile-menu" aria-label="Abrir menu" aria-controls="dept-nav" aria-expanded="false" disabled>${iconeSvg('<line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>', 20)}</button>
+        <a class="zr-logo-link" aria-label="Zé Registra - Centro de Operações">
+          <img src="${ADMIN_LOGO_URL}" alt="Zé Registra" class="zr-logo" height="36" />
+          <span class="zr-brand-name brand-wordmark" hidden></span>
+          <span class="zr-divider" aria-hidden="true"></span>
+          <span class="zr-title">Centro de<br/>Operações</span>
+        </a>
+      </div>
+      <div class="zr-topbar-actions">
+        <button type="button" class="zr-search-trigger" id="btn-global-search" aria-label="Buscar ferramenta" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" disabled>
+          ${iconeSvg('<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>')}
+          <span class="zr-search-placeholder">Buscar ferramenta...</span>
+          <kbd class="zr-kbd">Ctrl K</kbd>
+        </button>
+        <button type="button" class="zr-icon-btn zr-theme-toggle" id="btn-admin-theme" aria-label="Mudar para o modo escuro"></button>
+        <div class="zr-notifications-wrapper" hidden>
+          <a class="zr-icon-btn" id="btn-notifications" href="/admin/notificacoes" aria-label="Notificações">
+            ${iconeSvg('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>', 18)}
+            <span class="zr-badge-unread" id="notifications-count" hidden>0</span>
+          </a>
+        </div>
+        <div class="zr-profile-wrapper">
+          <button type="button" class="zr-profile-btn" id="btn-user-profile" aria-label="Menu do usuário" aria-haspopup="true" aria-expanded="false" aria-controls="zr-profile-menu">
+            <span class="zr-avatar" id="user-avatar-initials">··</span>
+            <span class="zr-user-info">
+              <span class="zr-user-name" id="user-display-name">Operador</span>
+              <span class="zr-user-role" id="user-display-role">Carregando…</span>
+            </span>
+          </button>
+          <div class="zr-profile-menu" id="zr-profile-menu" hidden>
+            <small id="admin-current-user" role="status">Carregando conta…</small>
+            <button id="admin-retry-session" type="button" hidden>Tentar novamente</button>
+            <a href="/" target="_blank" rel="noopener">Abrir consulta pública</a>
+            <button id="admin-logout" type="button">Sair</button>
+          </div>
+        </div>
+      </div>
     </div>
+    <nav class="zr-dept-nav" id="dept-nav" aria-label="Departamentos" hidden>
+      <ul class="zr-dept-list" id="dept-nav-list">${deptItems}</ul>
+    </nav>
   `;
 
-  const mobileHeader = document.createElement("header");
-  mobileHeader.className = "admin-mobile-header";
-  mobileHeader.innerHTML = `
-    <a class="brand" href="/admin"><img class="brand-avatar" src="/static/assets/personagem.png" alt="" /><span class="brand-wordmark">Zé Registra<sup>®</sup></span></a>
-    <button class="admin-menu-toggle" type="button" aria-controls="admin-sidebar" aria-expanded="false">
-      <span></span><span></span><span></span><b class="visually-hidden">Abrir menu</b>
-    </button>
-  `;
-
-  const overlay = document.createElement("button");
-  overlay.className = "admin-sidebar-overlay";
-  overlay.type = "button";
-  overlay.setAttribute("aria-label", "Fechar menu");
-
-  function setMenu(open) {
-    document.body.classList.toggle("admin-menu-open", open);
-    mobileHeader.querySelector(".admin-menu-toggle").setAttribute("aria-expanded", String(open));
+  // A mesma preferência de painel e os ícones do site da Zé Registra.
+  const temaBotao = header.querySelector("#btn-admin-theme");
+  const logo = header.querySelector(".zr-logo");
+  const sol = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>';
+  const lua = '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.619.46.402.801a6.5 6.5 0 0 0 8.27 8.27c.342-.217.823-.004.8.401"/>';
+  function mostrarTema(tema) {
+    const escuro = tema === "dark";
+    document.documentElement.classList.toggle("zr-admin-dark", escuro);
+    const destino = escuro ? "claro" : "escuro";
+    temaBotao.setAttribute("aria-label", `Mudar para o modo ${destino}`);
+    temaBotao.title = `Modo ${destino}`;
+    temaBotao.innerHTML = iconeSvg(escuro ? lua : sol, 18);
+    const arte = logo.getAttribute("src");
+    if (arte === ADMIN_LOGO_URL || arte === ADMIN_DARK_LOGO_URL) {
+      logo.src = escuro ? ADMIN_DARK_LOGO_URL : ADMIN_LOGO_URL;
+    }
   }
-
-  mobileHeader.querySelector(".admin-menu-toggle").addEventListener("click", () => {
-    setMenu(!document.body.classList.contains("admin-menu-open"));
+  mostrarTema(lerTemaAdmin());
+  temaBotao.addEventListener("click", () => {
+    const tema = document.documentElement.classList.contains("zr-admin-dark") ? "light" : "dark";
+    mostrarTema(tema);
+    try { localStorage.setItem(ADMIN_THEME_KEY, tema); } catch { /* Tema aplicado nesta página. */ }
   });
-  overlay.addEventListener("click", () => setMenu(false));
-  sidebar.addEventListener("click", (event) => {
+  window.addEventListener("storage", event => {
+    if (event.key === ADMIN_THEME_KEY || event.key === "zr-theme" || event.key === null) mostrarTema(lerTemaAdmin());
+  });
+
+  const searchDialog = document.createElement("dialog");
+  searchDialog.className = "zr-search-dialog";
+  searchDialog.id = "zr-search-dialog";
+  searchDialog.setAttribute("aria-label", "Buscar ferramenta");
+  searchDialog.innerHTML = `
+    <form method="dialog" class="zr-search-form" role="search">
+      <input id="zr-search-input" type="search" placeholder="Buscar ferramenta..." autocomplete="off" aria-label="Buscar ferramenta" />
+      <ul id="zr-search-results" class="zr-search-results" role="listbox"></ul>
+      <p class="zr-search-hint"><kbd class="zr-kbd">↑↓</kbd> navegar · <kbd class="zr-kbd">Enter</kbd> abrir · <kbd class="zr-kbd">Esc</kbd> fechar</p>
+    </form>
+  `;
+
+  const nav = header.querySelector("#dept-nav");
+  const mobileToggle = header.querySelector("#btn-mobile-menu");
+  function setMenu(open) {
+    document.body.classList.toggle("zr-nav-open", open);
+    mobileToggle.setAttribute("aria-expanded", String(open));
+  }
+  mobileToggle.addEventListener("click", () => setMenu(!document.body.classList.contains("zr-nav-open")));
+
+  // Submenus dos departamentos (clique/teclado; no desktop também abre com hover via CSS).
+  function fecharSubmenus(exceto) {
+    header.querySelectorAll(".zr-dept-item.is-open").forEach(item => {
+      if (item === exceto) return;
+      item.classList.remove("is-open");
+      item.querySelector("[data-submenu-toggle]")?.setAttribute("aria-expanded", "false");
+    });
+  }
+  nav.addEventListener("click", (event) => {
     const toggle = event.target.closest("[data-submenu-toggle]");
     if (toggle) {
-      const parent = toggle.dataset.submenuToggle;
-      const expanded = toggle.getAttribute("aria-expanded") === "true";
-      setSubmenu(parent, !expanded);
-      localStorage.setItem(`zr_admin_submenu_${parent}`, expanded ? "closed" : "open");
+      const item = toggle.closest(".zr-dept-item");
+      const abrir = !item.classList.contains("is-open");
+      header.classList.remove("zr-dismissed");
+      fecharSubmenus(item);
+      item.classList.toggle("is-open", abrir);
+      toggle.setAttribute("aria-expanded", String(abrir));
       return;
     }
+    // Departamento sem link próprio (só subitens): o rótulo também abre o submenu.
+    const semHref = event.target.closest("a.zr-dept-link:not([href])");
+    if (semHref) { semHref.closest(".zr-dept-item").querySelector("[data-submenu-toggle]")?.click(); return; }
     if (event.target.closest("a")) setMenu(false);
   });
+  document.addEventListener("click", (event) => { if (!event.target.closest(".zr-dept-item")) fecharSubmenus(); });
+  header.addEventListener("mouseleave", () => header.classList.remove("zr-dismissed"));
 
-  function setSubmenu(parent, expanded) {
-    const toggle = sidebar.querySelector(`[data-submenu-toggle="${parent}"]`);
-    const children = sidebar.querySelectorAll(`[data-submenu-parent="${parent}"]`);
-    toggle?.setAttribute("aria-expanded", String(expanded));
-    const label = adminSections.find(section => section.id === parent)?.label || parent;
-    toggle?.querySelector("b")?.replaceChildren(document.createTextNode(`${expanded ? "Recolher" : "Expandir"} submenu ${label}`));
-    children.forEach(link => { link.hidden = !expanded; });
+  // Perfil.
+  const profileBtn = header.querySelector("#btn-user-profile");
+  const profileMenu = header.querySelector("#zr-profile-menu");
+  function setProfile(open) {
+    profileMenu.hidden = !open;
+    profileBtn.setAttribute("aria-expanded", String(open));
   }
+  profileBtn.addEventListener("click", () => setProfile(profileMenu.hidden));
+  document.addEventListener("click", (event) => { if (!event.target.closest(".zr-profile-wrapper")) setProfile(false); });
 
-  function setCollapsed(collapsed) {
-    document.body.classList.toggle("admin-sidebar-collapsed", collapsed);
-    const toggle = sidebar.querySelector("#admin-sidebar-toggle");
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "Expandir menu" : "Recolher menu";
-    toggle.querySelector("b").textContent = collapsed ? "Expandir menu lateral" : "Recolher menu lateral";
+  // Busca rápida (Ctrl/Cmd+K): lista as ferramentas que o operador pode acessar.
+  const searchInput = searchDialog.querySelector("#zr-search-input");
+  const searchResults = searchDialog.querySelector("#zr-search-results");
+  let resultadoAtivo = 0;
+  function ferramentasDisponiveis() {
+    const vistos = new Set();
+    return [...header.querySelectorAll(".zr-dept-nav a[href]")].map(link => ({ label: link.dataset.label || link.textContent.trim(), href: link.getAttribute("href") }))
+      .filter(item => { const chave = `${item.label}|${item.href}`; if (vistos.has(chave)) return false; vistos.add(chave); return true; });
   }
-  sidebar.querySelector("#admin-sidebar-toggle").addEventListener("click", () => {
-    const collapsed = !document.body.classList.contains("admin-sidebar-collapsed");
-    setCollapsed(collapsed);
-    localStorage.setItem("zr_admin_sidebar_collapsed", collapsed ? "1" : "0");
+  const normalizarBusca = texto => texto.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  function renderResultados() {
+    const termo = normalizarBusca(searchInput.value);
+    const itens = ferramentasDisponiveis().filter(item => !termo || normalizarBusca(item.label).includes(termo));
+    resultadoAtivo = Math.min(resultadoAtivo, Math.max(itens.length - 1, 0));
+    searchResults.innerHTML = itens.length
+      ? itens.map((item, indice) => `<li role="option" aria-selected="${indice === resultadoAtivo}"><a href="${item.href}" class="${indice === resultadoAtivo ? "is-active" : ""}">${item.label}</a></li>`).join("")
+      : '<li class="zr-search-empty">Nenhuma ferramenta encontrada.</li>';
+  }
+  const searchTrigger = header.querySelector("#btn-global-search");
+  function abrirBusca() {
+    if (searchTrigger.disabled) return;
+    if (!searchDialog.open) searchDialog.showModal();
+    searchInput.value = "";
+    resultadoAtivo = 0;
+    renderResultados();
+    searchInput.focus();
+  }
+  searchTrigger.addEventListener("click", abrirBusca);
+  searchInput.addEventListener("input", () => { resultadoAtivo = 0; renderResultados(); });
+  searchInput.addEventListener("keydown", (event) => {
+    const links = [...searchResults.querySelectorAll("a")];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!links.length) return;
+      resultadoAtivo = (resultadoAtivo + (event.key === "ArrowDown" ? 1 : -1) + links.length) % links.length;
+      renderResultados();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      links[resultadoAtivo]?.click();
+    }
   });
-  setCollapsed(localStorage.getItem("zr_admin_sidebar_collapsed") === "1");
+  searchDialog.addEventListener("click", (event) => { if (event.target === searchDialog) searchDialog.close(); });
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (searchDialog.open) searchDialog.close(); else abrirBusca();
+    } else if (event.key === "Escape") {
+      if (searchDialog.open) {
+        event.preventDefault();
+        searchDialog.close();
+        return;
+      }
+      fecharSubmenus();
+      header.classList.add("zr-dismissed");
+      setProfile(false);
+      setMenu(false);
+    }
+  });
 
-  const comercialHasActiveChild = ["consulta", "figurativa", "leads", "crm", "prospeccao"].includes(activeSection);
-  const comercialPreference = localStorage.getItem("zr_admin_submenu_comercial");
-  setSubmenu("comercial", comercialHasActiveChild || comercialPreference !== "closed");
-  const financeHasActiveChild = ["finance-payable", "finance-receivable", "finance-payment-methods"].includes(activeSection);
-  const financePreference = localStorage.getItem("zr_admin_submenu_finance");
-  setSubmenu("finance", financeHasActiveChild || financePreference !== "closed");
-  const juridicoHasActiveChild = ["portfolio", "legal"].includes(activeSection);
-  const juridicoPreference = localStorage.getItem("zr_admin_submenu_juridico");
-  setSubmenu("juridico", juridicoHasActiveChild || juridicoPreference !== "closed");
-  const productionHasActiveChild = activeSection === "finance-log";
-  const productionPreference = localStorage.getItem("zr_admin_submenu_production");
-  setSubmenu("production", productionHasActiveChild || productionPreference !== "closed");
-  const configHasActiveChild = [
-    "config-regras",
-    "config-propostas",
-    "config-rpi",
-    "config-clicksign",
-    "config-onboarding",
-    "config-feature-flags",
-    "reliability",
-    "observability",
-    "users",
-  ].includes(activeSection);
-  const configPreference = localStorage.getItem("zr_admin_submenu_configuracao");
-  setSubmenu("configuracao", configHasActiveChild || configPreference !== "closed");
-
-  document.body.prepend(overlay);
-  document.body.prepend(mobileHeader);
-  document.body.prepend(sidebar);
+  document.body.prepend(searchDialog);
+  document.body.prepend(header);
 }
 
+const adminThemeSheet = document.createElement("link");
+adminThemeSheet.rel = "stylesheet";
+adminThemeSheet.href = "/static/admin-theme.css?v=3";
+document.head.appendChild(adminThemeSheet);
 createAdminShell();
 
 // Assistente (IA) -- widget flutuante global (achado do usuário,
@@ -260,7 +430,7 @@ function createAssistenteWidget() {
   lancador.type = "button";
   lancador.className = "assistente-widget-launcher";
   lancador.setAttribute("aria-label", "Abrir Zezinho das Marcas");
-  lancador.innerHTML = '<img src="/static/assets/personagem.png" alt="" />';
+  lancador.innerHTML = `<img src="${ADMIN_CHARACTER_URL}" alt="" />`;
 
   const painel = document.createElement("section");
   painel.className = "assistente-widget-panel";
@@ -482,116 +652,229 @@ function createCalculadoraWidget() {
 }
 createCalculadoraWidget();
 
-originalFetch("/v1/auth/me").then(async response => {
-  if (!response.ok) { location.href = "/login"; return; }
-  const user = await response.json();
+function aplicarSessaoAdmin(user) {
   document.querySelector("#admin-current-user").textContent = `${user.nome} · ${user.organizacao?.nome || user.perfil}`;
-  aplicarMarcaDoEscritorio(user.organizacao?.marca);
-  document.querySelectorAll(".admin-sidebar-brand, .admin-mobile-header .brand").forEach(link => {
-    link.href = user.destino || "/admin";
-  });
-  document.querySelectorAll(".admin-sidebar-nav a").forEach((link) => {
-    const section = adminSections.find(item => item.href === link.getAttribute("href"));
+  aplicarMarcaDoEscritorio(user.organizacao?.marca, user.organizacao?.slug);
+  // Perfil do operador no cabeçalho.
+  const partesNome = String(user.nome || "").trim().split(/\s+/).filter(Boolean);
+  const iniciais = ((partesNome[0]?.[0] || "") + (partesNome.length > 1 ? partesNome[partesNome.length - 1][0] : "")).toUpperCase() || "Z";
+  document.querySelector("#user-avatar-initials").textContent = iniciais;
+  document.querySelector("#user-display-name").textContent = partesNome[0] || "Operador";
+  document.querySelector("#user-display-role").textContent = user.perfil || "";
+  // A sessão atual traz as chaves já filtradas pelo plano. O fallback mantém
+  // compatibilidade com versões anteriores da API durante a publicação.
+  const permissoesEfetivas = Array.isArray(user.permissoes_efetivas)
+    ? new Set(user.permissoes_efetivas) : null;
+  const temPermissao = permissao => permissoesEfetivas
+    ? permissoesEfetivas.has(permissao)
+    : user.superadmin || user.perfil === "administrador" || (user.permissoes || []).includes(permissao);
+  document.querySelectorAll(".zr-dept-nav a").forEach(link => {
+    const section = adminSections.find(item => item.id === link.dataset.sectionId);
     if (section?.id === "production" && user.perfil === "financeiro") {
       link.href = "/admin/producao/log-financeiro";
       link.dataset.permission = "finance.view";
-      return;
     }
-    if (section?.profiles && !section.profiles.includes(user.perfil)) link.remove();
-    else if (section?.superadmin && !user.superadmin) link.remove();
-    else if (link.dataset.permission === "*") { /* disponível para qualquer usuário autenticado, ex.: Assistente (IA) */ }
-    else if (!section?.superadmin && user.perfil !== "administrador" && !user.superadmin) {
-      const permissions = section?.permissions || [link.dataset.permission];
-      if (!permissions.some(permission => user.permissoes.includes(permission))) link.remove();
+    const permissions = section?.permissions || [link.dataset.permission];
+    if ((section?.profiles && !section.profiles.includes(user.perfil))
+      || (section?.superadmin ? !user.superadmin : !permissions.includes("*") && !permissions.some(temPermissao))) {
+      if (section?.parent) link.closest("li")?.remove();
+      else link.remove();
     }
   });
-  document.querySelectorAll(".admin-nav-parent-row").forEach(row => {
-    if (!row.querySelector("a")) row.remove();
-    const toggle = row.querySelector("[data-submenu-toggle]");
-    if (toggle && !document.querySelector(`[data-submenu-parent="${toggle.dataset.submenuToggle}"]`)) toggle.remove();
+  document.querySelectorAll(".zr-dept-item").forEach(item => {
+    const filhosRestantes = item.querySelectorAll(".zr-dept-menu a").length;
+    const linkProprio = item.querySelector(":scope > a");
+    if (!linkProprio && !filhosRestantes) { item.remove(); return; }
+    if (!linkProprio) {
+      // Sem permissão no departamento em si, mas com subitens liberados: a aba vira um rótulo que abre o submenu.
+      const rotulo = document.createElement("a");
+      rotulo.className = "zr-dept-link";
+      rotulo.dataset.sectionId = item.dataset.dept;
+      rotulo.innerHTML = `<span>${adminSections.find(sec => sec.id === item.dataset.dept)?.label || ""}</span>`;
+      item.prepend(rotulo);
+    }
+    if (!filhosRestantes) { item.querySelector("[data-submenu-toggle]")?.remove(); item.querySelector(".zr-dept-menu")?.remove(); }
   });
-});
+  const linksDoMenu = [...document.querySelectorAll(".zr-dept-nav a[href]")];
+  const destinoPadrao = user.destino || "/admin";
+  const destinoNoMenu = adminSections.some(secao => secao.href === destinoPadrao);
+  const linkAtual = linksDoMenu.find(link => link.getAttribute("aria-current") === "page");
+  const destino = destinoNoMenu && !linksDoMenu.some(link => link.getAttribute("href") === destinoPadrao)
+    ? (linkAtual || linksDoMenu[0])?.getAttribute("href")
+    : destinoPadrao;
+  if (destino) document.querySelector(".zr-logo-link").href = destino;
+  if (temPermissao("dashboard.view")) {
+    document.querySelector(".zr-notifications-wrapper").hidden = false;
+    carregarContadorNotificacoes();
+  }
+  document.querySelector("#dept-nav").hidden = false;
+  document.querySelector("#btn-mobile-menu").disabled = false;
+  document.querySelector("#btn-global-search").disabled = false;
+  document.querySelector("#admin-retry-session").hidden = true;
+}
+
+function mostrarFalhaSessaoAdmin(erro) {
+  if (erro.status === 401) { location.href = "/login"; return; }
+  if (erro.status === 403 && erro.detail === "Configuracao de MFA obrigatoria") {
+    location.href = "/configurar-mfa";
+    return;
+  }
+  if (erro.status === 403 && erro.detail === "Troca de senha obrigatoria") {
+    location.href = "/alterar-senha";
+    return;
+  }
+  const status = "Não foi possível carregar a conta.";
+  document.querySelector("#admin-current-user").textContent = status;
+  document.querySelector("#user-display-role").textContent = "Conta indisponível";
+  // Relatórios oferece sua própria ação de nova tentativa na página.
+  document.querySelector("#admin-retry-session").hidden = document.body.dataset.adminSection === "reports";
+}
+
+function consultarSessaoAdmin() {
+  // A interface já apresenta a falha. Outros consumidores ainda recebem o erro.
+  window.ZRAdminSession.load().catch(() => {});
+}
+document.querySelector("#admin-retry-session").addEventListener("click", consultarSessaoAdmin);
+consultarSessaoAdmin();
+// Contador de não lidas do sino do cabeçalho (mesmo endpoint de rotinas usado no painel).
+let consultaAlertasOperacionais = null;
+function carregarContadorNotificacoes() {
+  // A Visão geral e o cabeçalho compartilham a consulta enquanto está em andamento.
+  if (!consultaAlertasOperacionais) {
+    consultaAlertasOperacionais = (async () => {
+      const resposta = await originalFetch("/v1/admin/notificacoes/rotinas");
+      if (!resposta.ok) return null;
+      const dados = await resposta.json();
+      const total = dados?.total;
+      if (!Number.isSafeInteger(total) || total < 0) return null;
+      const badge = document.querySelector("#notifications-count");
+      if (badge) {
+        badge.hidden = total === 0;
+        badge.textContent = total > 99 ? "99+" : String(total);
+        document.querySelector("#btn-notifications")?.setAttribute("aria-label", total ? `Notificações (${total} pendentes)` : "Notificações");
+      }
+      return dados;
+    })().catch(() => null).finally(() => { consultaAlertasOperacionais = null; });
+  }
+  return consultaAlertasOperacionais;
+}
+
+window.ZRAlertasOperacionais = {
+  carregar: carregarContadorNotificacoes,
+  async atualizar() {
+    // Uma consulta iniciada antes da ação pode conter a contagem anterior.
+    await consultaAlertasOperacionais;
+    return carregarContadorNotificacoes();
+  },
+};
 document.querySelector("#admin-logout").addEventListener("click", async () => {
   await fetch("/v1/auth/logout", { method: "POST" }); location.href = "/login";
 });
 
-// Fase 3 da central de atualizações (continuação da Fase 2,
-// app.api.atualizacoes): faixa não-bloqueante no topo de toda tela admin
-// avisando de atualizações pendentes de leitura, com destaque para
-// críticas -- reaproveita os endpoints da Fase 2 (a Fase 2 já tinha a
-// página /admin/atualizacoes, só faltava o aviso proativo). Correção
-// crítica nunca tem botão de adiar (leitura_obrigatoria=true e
-// pode_adiar=false vêm calculados assim pelo backend); nunca é modal.
+// O histórico fica na Central. Fora dela, mostramos a crítica mais recente
+// ou uma única versão de rotina publicada nos últimos sete dias.
 async function carregarAtualizacoesPendentes() {
-  const resposta = await originalFetch("/v1/admin/atualizacoes");
-  if (!resposta.ok) return;
-  const dados = await resposta.json();
-  const agora = new Date();
-  const pendentes = dados.novidades.filter((item) => {
-    if (item.estado.confirmada_em) return false;
-    if (item.estado.adiada_ate && new Date(item.estado.adiada_ate) > agora) return false;
-    return true;
+  if (document.body.dataset.adminSection === "updates") return;
+  const dados = await originalFetch("/v1/admin/atualizacoes")
+    .then(resposta => resposta.ok ? resposta.json() : null)
+    .catch(() => null);
+  if (!Array.isArray(dados?.novidades)) return;
+  const pendentes = dados.novidades
+    .filter(item => item && !item.estado?.confirmada_em)
+    .sort((a, b) => (Date.parse(b.implantada_em) || 0) - (Date.parse(a.implantada_em) || 0) || Number(b.id) - Number(a.id));
+  const criticos = pendentes.filter(item => item.classificacao === "critica");
+  const agora = Date.now();
+  const seteDias = 7 * 24 * 60 * 60 * 1000;
+  const recente = pendentes.find(item => {
+    const publicada = Date.parse(item.implantada_em);
+    return item.classificacao !== "critica" && publicada >= agora - seteDias && publicada <= agora
+      && !(Date.parse(item.estado?.adiada_ate) > agora);
   });
-  renderAtualizacoesBanner(pendentes);
+  renderAtualizacoesBanner(criticos, recente);
 }
 
-function escapeAdminHtml(value) {
-  const element = document.createElement("span");
-  element.textContent = value ?? "";
-  return element.innerHTML;
-}
+function renderAtualizacoesBanner(criticos, recente, focar = false) {
+  const anterior = document.querySelector("#admin-atualizacoes-banner");
+  const principal = document.querySelector(".admin-main") || document.body;
+  const [item, ...restantes] = criticos;
+  if (!item && !recente) {
+    anterior?.remove();
+    if (focar) {
+      const titulo = principal.querySelector("h1") || principal;
+      if (!titulo.hasAttribute("tabindex")) {
+        titulo.tabIndex = -1;
+        titulo.addEventListener("blur", () => titulo.removeAttribute("tabindex"), { once: true });
+      }
+      titulo.focus({ preventScroll: true });
+    }
+    return;
+  }
 
-function renderAtualizacoesBanner(itens) {
-  document.querySelector("#admin-atualizacoes-banner")?.remove();
-  if (!itens.length) return;
-  const banner = document.createElement("div");
+  const banner = anterior || document.createElement("section");
   banner.id = "admin-atualizacoes-banner";
   banner.className = "admin-avisos-banner";
-  banner.innerHTML = itens.map((item) => `
-    <article class="admin-aviso-item ${item.classificacao === "critica" ? "is-critico" : ""}" data-atualizacao-id="${item.id}">
-      <div>
-        <strong>${item.classificacao === "critica" ? "Atualização crítica" : "Nova versão"} · ${escapeAdminHtml(item.versao)}</strong>
-        <span>${escapeAdminHtml(item.titulo)}</span>
+  banner.setAttribute("aria-labelledby", "admin-aviso-titulo");
+  if (!item) {
+    banner.innerHTML = `
+      <div class="admin-aviso-recente">
+        <p id="admin-aviso-titulo" tabindex="-1"></p>
+        <a href="/admin/atualizacoes">Ver Central de Atualizações</a>
+      </div>`;
+    const titulo = banner.querySelector("#admin-aviso-titulo");
+    titulo.textContent = ["Nova atualização na plataforma", recente.versao].filter(Boolean).join(" · ");
+    if (!anterior) principal.prepend(banner);
+    if (focar) titulo.focus({ preventScroll: true });
+    return;
+  }
+  banner.innerHTML = `
+    <article class="admin-aviso-item is-critico" data-atualizacao-id="">
+      <div class="admin-aviso-conteudo">
+        <h2 id="admin-aviso-titulo" tabindex="-1"></h2>
+        <p class="admin-aviso-impacto"></p>
       </div>
-      <p>${escapeAdminHtml(item.impacto_usuario)}</p>
       <div class="admin-aviso-acoes">
-        <button type="button" class="${item.leitura_obrigatoria ? "primary-button" : "secondary-button"}" data-confirmar-atualizacao="${item.id}">${item.leitura_obrigatoria ? "Confirmar leitura" : "Dispensar"}</button>
-        ${item.pode_adiar ? `<button type="button" class="secondary-button" data-adiar-atualizacao="${item.id}">Lembrar em 7 dias</button>` : ""}
-        <a class="secondary-button" href="/admin/atualizacoes">Ver central de atualizações</a>
+        <button type="button" class="secondary-button" data-confirmar-atualizacao="">Confirmar leitura</button>
+        <a href="/admin/atualizacoes">Ver Central de Atualizações</a>
       </div>
-    </article>
-  `).join("");
-  // Prepend dentro de .admin-main (nunca document.body): o sidebar é
-  // position:fixed e todo o conteúdo já tem margin-left pra não ficar por
-  // baixo dele -- um banner solto no body ficava com metade do texto
-  // escondida atrás do sidebar (achado do usuário, captura de tela).
-  (document.querySelector(".admin-main") || document.body).prepend(banner);
-  banner.querySelectorAll("[data-confirmar-atualizacao]").forEach((botao) => {
-    botao.addEventListener("click", async () => {
-      botao.disabled = true;
-      const resposta = await fetch(`/v1/admin/atualizacoes/${botao.dataset.confirmarAtualizacao}/confirmar-leitura`, {
+      <p class="admin-avisos-resumo"></p>
+      <p class="admin-avisos-erro" role="status"></p>
+    </article>`;
+  if (!anterior) principal.prepend(banner);
+  const titulo = banner.querySelector("#admin-aviso-titulo");
+  titulo.textContent = ["Atualização crítica", item.versao, item.titulo].filter(Boolean).join(" · ");
+  banner.querySelector(".admin-aviso-impacto").textContent = item.impacto_usuario || "";
+  banner.querySelector(".admin-avisos-resumo").textContent = criticos.length === 1
+    ? "1 aviso crítico pendente"
+    : `${criticos.length} avisos críticos pendentes`;
+  banner.querySelector("[data-atualizacao-id]").dataset.atualizacaoId = item.id;
+  const botao = banner.querySelector("[data-confirmar-atualizacao]");
+  botao.dataset.confirmarAtualizacao = item.id;
+  const erroBanner = banner.querySelector(".admin-avisos-erro");
+
+  botao.addEventListener("click", async () => {
+    if (botao.disabled) return;
+    botao.disabled = true;
+    erroBanner.textContent = "";
+    try {
+      const resposta = await fetch(`/v1/admin/atualizacoes/${encodeURIComponent(item.id)}/confirmar-leitura`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirmar: true }),
       });
-      if (resposta.ok) banner.querySelector(`[data-atualizacao-id="${botao.dataset.confirmarAtualizacao}"]`)?.remove();
-      else botao.disabled = false;
-      if (!banner.querySelector(".admin-aviso-item")) banner.remove();
-    });
+      if (resposta.ok) {
+        renderAtualizacoesBanner(restantes, recente, true);
+        return;
+      }
+      erroBanner.textContent = resposta.status === 401
+        ? "Sua sessão expirou. Entre novamente e repita a confirmação."
+        : "Não foi possível registrar a leitura agora. Tente novamente.";
+    } catch {
+      erroBanner.textContent = "Sem conexão com o servidor. Verifique sua internet e tente novamente.";
+    } finally {
+      botao.disabled = false;
+    }
   });
-  banner.querySelectorAll("[data-adiar-atualizacao]").forEach((botao) => {
-    botao.addEventListener("click", async () => {
-      botao.disabled = true;
-      const resposta = await fetch(`/v1/admin/atualizacoes/${botao.dataset.adiarAtualizacao}/adiar`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dias: 7 }),
-      });
-      if (resposta.ok) banner.querySelector(`[data-atualizacao-id="${botao.dataset.adiarAtualizacao}"]`)?.remove();
-      else botao.disabled = false;
-      if (!banner.querySelector(".admin-aviso-item")) banner.remove();
-    });
-  });
+  if (focar) titulo.focus({ preventScroll: true });
 }
 
 carregarAtualizacoesPendentes();

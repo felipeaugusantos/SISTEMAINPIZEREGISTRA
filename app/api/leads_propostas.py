@@ -32,6 +32,7 @@ from app.clicksign import configuracao as configuracao_clicksign
 from app.clicksign import criar_envelope
 from app.crm import aplicar_regras_automacao, avancar_fase_lead, registrar_evento_operacional
 from app.database import get_session
+from app.datas import hoje_brasil
 from app.emailing import enviar_codigo_confirmacao_proposta, enviar_proposta_email
 from app.marca import nome_escritorio_para_email
 from app.models import (
@@ -261,7 +262,7 @@ def motivo_bloqueio_aceite(proposta: PropostaComercial) -> str | None:
     None se puder. Quem chama trata antes o caso idempotente (já aceita)."""
     if proposta.status not in STATUS_ACEITAVEIS_PROPOSTA:
         return "Esta proposta não está mais disponível para aceite. Solicite uma nova versão ao atendimento."
-    if proposta.validade_em and proposta.validade_em < datetime.now(UTC).date():
+    if proposta.validade_em and proposta.validade_em < hoje_brasil():
         return "Esta proposta expirou. Solicite uma nova versão ao atendimento."
     return None
 
@@ -986,7 +987,7 @@ async def criar_contratacao_automatica_proposta(session: AsyncSession, proposta:
                 conta_contabil_id=conta_id,
                 tipo="receber",
                 descricao=f"{descricao} — Proposta {proposta.numero}",
-                competencia=date.today(),
+                competencia=hoje_brasil(),
                 valor_total=valor,
                 status="aberto",
                 criado_por=f"aceite:{origem}",
@@ -1016,7 +1017,7 @@ async def criar_contratacao_automatica_proposta(session: AsyncSession, proposta:
                 # é sempre à vista. Sem condição gravada (propostas antigas),
                 # parcela única no aceite, como sempre foi.
                 forma, quantidade = condicao_da_proposta(dados_proposta)
-                hoje = date.today()
+                hoje = hoje_brasil()
                 for (componente, _descricao, _valor, _conta), lancamento in zip(componentes, lancamentos, strict=True):
                     cronograma = (
                         cronograma_honorarios(lancamento.valor_total, forma, quantidade, hoje)
@@ -1222,7 +1223,10 @@ async def registrar_protocolo_proposta(
     session: SessionDep,
     usuario: LeadsManageDep,
 ) -> dict:
-    proposta = await _proposta_da_org(session, proposta_id, usuario.organizacao_id)
+    # Trava a linha (revisão do Codex no PR #173): sem isso, dois protocolos
+    # simultâneos leriam protocolo_em ainda nulo e ambos passariam o guard
+    # write-once, repetindo efeitos e sobrescrevendo número/data/comprovante.
+    proposta = await _proposta_da_org(session, proposta_id, usuario.organizacao_id, bloquear=True)
     responsavel = (
         await session.execute(
             select(UsuarioOperacoes).where(
@@ -1238,6 +1242,27 @@ async def registrar_protocolo_proposta(
     agora = datetime.now(UTC)
     if not numero and not motivo:
         raise HTTPException(status_code=422, detail="Informe o número do protocolo ou o motivo do atraso")
+    if proposta.protocolo_em is not None:
+        # Achado 9 da auditoria (07/10/2026): o protocolo é write-once. Re-salvar
+        # não pode alterar nem apagar o número, a data ou o comprovante já
+        # válidos, nem repetir os efeitos (avanço de fase, data da parcela). Só
+        # o motivo do atraso e o responsável podem ser ajustados depois.
+        if numero and numero != proposta.protocolo_numero:
+            raise HTTPException(status_code=422, detail="A proposta já foi protocolada; o número não pode ser alterado.")
+        proposta.responsavel_protocolo_id = responsavel.id
+        if motivo is not None:
+            proposta.protocolo_motivo_atraso = motivo
+        _atualizar_sla_proposta(proposta)
+        _auditar(
+            session,
+            usuario,
+            request,
+            "protocolo_proposta_ajuste",
+            f"proposta:{proposta.id}",
+            {"motivo_atraso": motivo, "responsavel_id": responsavel.id},
+        )
+        await session.commit()
+        return _proposta_dict(proposta, await session.get(Organizacao, usuario.organizacao_id))
     if numero:
         if proposta.status != "aceita" or proposta.pagamento_status != "confirmado":
             raise HTTPException(
@@ -1576,8 +1601,9 @@ async def enviar_link_proposta(
                 proposta.dados = {**(proposta.dados or {}), "clicksign": ids}
                 await session.commit()
             except Exception as exc:
+                logger.exception("Falha ao criar o envelope na Clicksign (proposta %s)", proposta.numero)
                 raise HTTPException(
-                    status_code=502, detail=f"Não foi possível enviar à Clicksign: {type(exc).__name__}"
+                    status_code=502, detail="Não foi possível enviar à Clicksign. Tente novamente em instantes."
                 ) from exc
         await enviar_proposta_email(
             lead.email, lead.nome, link, pdf, proposta.numero, organizacao_nome=identidade_organizacao(org)["nome"]

@@ -19,3 +19,8 @@
 .report-link { color: var(--forest-dark); font-weight: 650; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .report-link:hover { color: var(--forest); }
 @media (max-width: 760px) { .reports-grid { grid-template-columns: 1fr; } .reports-hero { align-items: start; flex-direction: column; } .reports-generated-at { text-align: left; } }
+
+/* Keep unavailable reports out of the layout and keyboard order until authenticated. */
+.reports-main [hidden] { display: none; }
+.reports-access-state { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.reports-access-state p { margin: 0; color: var(--muted); }

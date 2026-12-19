@@ -164,7 +164,7 @@ async function carregarProcessos() {
   try {
     const dados = await api("/v1/portal/processos");
     box.innerHTML = dados.processos?.length
-      ? dados.processos.map((item) => `<div class="portal-processo"><div class="portal-processo-head"><strong>${esc(item.numero)}</strong><span>${esc(item.etapa)}</span></div><p>${esc(item.titulo)}</p><div class="rpi-progress"><i class="w-pct-${item.percentual}"></i></div>${item.alerta ? `<small class="portal-processo-alerta">⚠ ${esc(item.alerta)}</small>` : ""}</div>`).join("")
+      ? dados.processos.map((item) => `<div class="portal-processo"><div class="portal-processo-head"><strong>${esc(item.numero)}</strong><span>${esc(item.etapa)}</span></div><p>${esc(item.titulo)}</p><div class="rpi-progress"><i class="w-pct-${item.percentual}"></i></div><button class="secondary-button portal-processo-detalhe-btn" type="button" data-processo-detalhe="${esc(item.numero)}">Ver detalhes e rastreamento</button>${item.alerta ? `<small class="portal-processo-alerta">⚠ ${esc(item.alerta)}</small>` : ""}</div>`).join("")
       : "<p>Nenhum processo vinculado ainda.</p>";
   } catch { box.innerHTML = "<p>Não foi possível carregar os processos.</p>"; }
 }

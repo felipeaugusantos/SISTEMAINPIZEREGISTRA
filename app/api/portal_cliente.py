@@ -3,7 +3,7 @@ import hmac
 import json
 import logging
 import secrets
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -22,7 +22,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,11 +33,22 @@ from app.api.leads_propostas import (
     criar_contratacao_automatica_proposta,
     motivo_bloqueio_aceite,
 )
-from app.auth import exigir_permissao, hash_ip, hash_senha, hash_token, verificar_senha
+from app.auth import (
+    consumir_tempo_hash,
+    exigir_permissao,
+    fora_do_loop,
+    hash_ip,
+    hash_senha,
+    hash_token,
+    registrar_falha_login,
+    verificar_senha,
+)
 from app.clicksign import configuracao as configuracao_clicksign
 from app.crm import registrar_evento_operacional
 from app.database import get_session, session_factory
+from app.datas import hoje_brasil
 from app.emailing import enviar_codigo_confirmacao_portal, enviar_recuperacao_portal
+from app.erros import erro_armazenamento
 from app.malware_scan import escanear_upload_ou_rejeitar
 from app.marca import nome_escritorio_para_email
 from app.models import (
@@ -70,6 +81,7 @@ from app.ratelimit import RateLimiter
 from app.settings import get_settings
 from app.storage import StorageError, delete_object, local_root, read_bytes, save_bytes
 from app.tenancy import aplicar_contexto_tenant
+from app.uploads import ARQUIVOS_PORTAL, MATERIAIS_MARCA, validar_tipo_arquivo
 
 logger = logging.getLogger("ze_registra.portal_cliente")
 router = APIRouter(tags=["portal-cliente"])
@@ -81,11 +93,11 @@ SESSION_COOKIE = "zr_client_session"
 # tinha nenhum limite de tentativas nem bloqueio automático -- diferente do
 # login administrativo (auth_routes.limitar_login), permitia força bruta de
 # senha sem restrição contra contas de ClientePortal. Mesmo limite usado lá.
-_limitar_login_portal = RateLimiter(limite=10, janela_segundos=60, escopo="portal-login")
+_limitar_login_portal = RateLimiter(limite=10, janela_segundos=60, escopo="portal-login", sensivel=True)
 # Achado médio da Fase 9 (21/09/2026): recuperação de senha do portal não
 # tinha nenhum rate limit (diferente de app.api.auth_routes.limitar_recuperacao),
 # permitindo mail-bombing de um cliente-alvo em escala. Mesmo limite do admin.
-_limitar_recuperacao_portal = RateLimiter(limite=5, janela_segundos=300, escopo="portal-recuperacao")
+_limitar_recuperacao_portal = RateLimiter(limite=5, janela_segundos=300, escopo="portal-recuperacao", sensivel=True)
 # Achado médio da auditoria fina do Portal do Cliente (Fase 13.2,
 # 23/09/2026): mensagens e uploads eram as únicas mutações autenticadas
 # do portal sem nenhum limite de tentativas/frequência (diferente de
@@ -244,7 +256,7 @@ def _validar_documento_portal_pronto(documento: DocumentoLead) -> None:
         raise HTTPException(status_code=409, detail="Documento ainda não está pronto para assinatura")
     if not documento.numero or not documento.data:
         raise HTTPException(status_code=409, detail="Documento incompleto; aguarde a equipe preencher os dados")
-    if documento.validade_em and documento.validade_em < datetime.now(UTC).date():
+    if documento.validade_em and documento.validade_em < hoje_brasil():
         raise HTTPException(status_code=409, detail="Documento expirado; solicite uma nova versão")
 
 
@@ -271,7 +283,7 @@ def _serializar_parcela_portal(parcela: ParcelaFinanceira, descricoes_lancamento
         "vencimento": parcela.vencimento,
         "valor": parcela.valor,
         "valor_pago": parcela.valor_pago,
-        "status": "atrasada" if parcela.status == "aberta" and parcela.vencimento < date.today() else parcela.status,
+        "status": "atrasada" if parcela.status == "aberta" and parcela.vencimento < hoje_brasil() else parcela.status,
         "pago_em": parcela.pago_em,
     }
 
@@ -893,23 +905,23 @@ async def login_cliente(dados: ClienteLogin, request: Request, response: Respons
     ).scalar_one_or_none()
     agora = datetime.now(UTC)
     bloqueado_por_conta = cliente is not None and cliente.bloqueado_ate and cliente.bloqueado_ate > agora
-    valido = (
-        cliente is not None
-        and cliente.ativo
-        and not cliente.bloqueado_em
-        and not bloqueado_por_conta
-        and verificar_senha(cliente.senha_hash, dados.senha)
-    )
+    elegivel = cliente is not None and cliente.ativo and not cliente.bloqueado_em and not bloqueado_por_conta
+    if elegivel:
+        valido = await fora_do_loop(verificar_senha, cliente.senha_hash, dados.senha)
+    else:
+        # Auditoria S06: conta inexistente, inativa ou bloqueada gasta o mesmo tempo de Argon2 de uma
+        # senha errada, para o tempo de resposta não revelar se o e-mail é de um cliente.
+        await fora_do_loop(consumir_tempo_hash)
+        valido = False
     if not valido:
         # Achado alto da Fase 9 (21/09/2026): faltava bloqueio da própria
         # conta -- só havia rate-limit por IP, contornável rotacionando IP.
         # Mesmo limiar (5 falhas / 15 min) usado no login administrativo.
         if cliente is not None and not bloqueado_por_conta:
             await aplicar_contexto_tenant(session, cliente.organizacao_id)
-            cliente.tentativas_falhas += 1
-            if cliente.tentativas_falhas >= 5:
-                cliente.bloqueado_ate = agora + timedelta(minutes=15)
-                cliente.tentativas_falhas = 0
+            # Auditoria S05: contagem e bloqueio atômicos no banco (um UPDATE), sem perder tentativas
+            # simultâneas e sem prolongar um bloqueio já em vigor.
+            await registrar_falha_login(session, ClientePortal, cliente.id, agora)
             await session.commit()
         raise HTTPException(status_code=401, detail="E-mail ou senha inválidos")
     # O login do cliente ocorre sem a sessão do operador; estabeleça o tenant
@@ -957,6 +969,16 @@ async def solicitar_recuperacao_portal(
     # Resposta indistinguível evita enumeração de clientes.
     if cliente is not None:
         await aplicar_contexto_tenant(session, cliente.organizacao_id)
+        # Auditoria S08: só o link mais recente vale (como na recuperação administrativa); os anteriores
+        # ainda pendentes são invalidados ao solicitar um novo. A linha do cliente é travada antes: duas
+        # solicitações simultâneas se serializam e a segunda invalida o link criado pela primeira
+        # (revisão do Codex no PR #200).
+        await session.refresh(cliente, with_for_update=True)
+        await session.execute(
+            update(RecuperacaoClientePortal)
+            .where(RecuperacaoClientePortal.cliente_id == cliente.id, RecuperacaoClientePortal.usado_em.is_(None))
+            .values(usado_em=datetime.now(UTC))
+        )
         token = secrets.token_urlsafe(48)
         session.add(
             RecuperacaoClientePortal(
@@ -981,12 +1003,16 @@ async def redefinir_acesso_portal(
     dados: RecuperacaoRedefinicao, request: Request, response: Response, session: SessionDep
 ) -> dict:
     _limitar_recuperacao_portal.aplicar(cliente_ip(request))
+    agora_token = datetime.now(UTC)
+    # O SELECT é permitido antes do tenant (policy de bootstrap); o UPDATE do
+    # token exige o tenant resolvido (RLS). Localiza o token/cliente, aplica o
+    # contexto e só então consome (revisão do Codex no PR #173).
     registro = (
         await session.execute(
             select(RecuperacaoClientePortal).where(
                 RecuperacaoClientePortal.token_hash == hash_token(dados.token),
                 RecuperacaoClientePortal.usado_em.is_(None),
-                RecuperacaoClientePortal.expira_em > datetime.now(UTC),
+                RecuperacaoClientePortal.expira_em > agora_token,
             )
         )
     ).scalar_one_or_none()
@@ -996,12 +1022,27 @@ async def redefinir_acesso_portal(
     if cliente is None or not cliente.ativo:
         raise HTTPException(status_code=400, detail="Conta indisponível")
     await aplicar_contexto_tenant(session, cliente.organizacao_id)
+    # Auditoria S08: as redefinições da MESMA conta são serializadas pela trava da linha do cliente.
+    # Quem chega depois espera, já encontra os demais links invalidados (abaixo) e recebe 400, mesmo
+    # usando um token diferente e ainda dentro da validade.
+    await session.refresh(cliente, with_for_update=True)
+    if not cliente.ativo:
+        raise HTTPException(status_code=400, detail="Conta indisponível")
+    # Consumo atômico do token, já sob o tenant (achado 8): a segunda
+    # requisição simultânea com o mesmo token recebe 400.
+    consumo = await session.execute(
+        update(RecuperacaoClientePortal)
+        .where(RecuperacaoClientePortal.id == registro.id, RecuperacaoClientePortal.usado_em.is_(None))
+        .values(usado_em=agora_token)
+        .returning(RecuperacaoClientePortal.id)
+    )
+    if consumo.first() is None:
+        raise HTTPException(status_code=400, detail="Token de recuperação inválido ou expirado")
     cliente.senha_hash = hash_senha(dados.nova_senha)
     # Marcador de geração de senha (achado P1 do Codex no PR #122, Fase
     # 13.3) -- é o que fecha de verdade a corrida com um login concorrente
-    # usando a senha antiga, não o SELECT-e-revogar abaixo sozinho.
+    # usando a senha antiga.
     cliente.senha_alterada_em = datetime.now(UTC)
-    registro.usado_em = datetime.now(UTC)
     for sessao in (
         await session.execute(
             select(SessaoClientePortal).where(
@@ -1011,6 +1052,12 @@ async def redefinir_acesso_portal(
         )
     ).scalars():
         sessao.revogada_em = datetime.now(UTC)
+    # Auditoria S08: trocada a senha, os OUTROS links de recuperação da conta deixam de valer.
+    await session.execute(
+        update(RecuperacaoClientePortal)
+        .where(RecuperacaoClientePortal.cliente_id == cliente.id, RecuperacaoClientePortal.usado_em.is_(None))
+        .values(usado_em=agora_token)
+    )
     _auditar_cliente(session, cliente, request, "recuperacao_redefinida", "portal:recuperacao")
     await session.commit()
     response.delete_cookie(SESSION_COOKIE, path="/")
@@ -1485,18 +1532,19 @@ async def enviar_material_marca_admin(
     conteudo = await arquivo.read()
     if len(conteudo) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Arquivo maior que 15 MB")
+    tipo_real = validar_tipo_arquivo(arquivo.filename, conteudo, MATERIAIS_MARCA)
     await escanear_upload_ou_rejeitar(conteudo)
     try:
-        caminho = save_bytes(f"materiais-marca/{usuario.organizacao_id}/{lead_id}/{nome}", conteudo)
+        caminho = await fora_do_loop(save_bytes, f"materiais-marca/{usuario.organizacao_id}/{lead_id}/{nome}", conteudo)
     except StorageError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise erro_armazenamento(exc) from exc
     item = MaterialMarcaCliente(
         organizacao_id=usuario.organizacao_id,
         lead_id=lead_id,
         nome=arquivo.filename or nome,
         descricao=(descricao or "").strip() or None,
         caminho=caminho,
-        content_type=arquivo.content_type,
+        content_type=tipo_real,
         tamanho=len(conteudo),
         arquivo_hash=hashlib.sha256(conteudo).hexdigest(),
         enviado_por_id=usuario.id,
@@ -1608,7 +1656,7 @@ async def enviar_logo_cliente_admin(
     try:
         localizacao = save_bytes(chave, normalizado)
     except StorageError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise erro_armazenamento(exc) from exc
     asset_anterior = dict(lead.logo_cliente or {})
     lead.logo_cliente = {
         "localizacao": localizacao,
@@ -2424,11 +2472,12 @@ async def enviar_arquivo_portal(
     conteudo = await arquivo.read()
     if len(conteudo) > 15 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Arquivo maior que 15 MB")
+    tipo_real = validar_tipo_arquivo(arquivo.filename, conteudo, ARQUIVOS_PORTAL)
     await escanear_upload_ou_rejeitar(conteudo)
     try:
-        caminho = save_bytes(f"portal/{cliente.organizacao_id}/{cliente.id}/{nome}", conteudo)
+        caminho = await fora_do_loop(save_bytes, f"portal/{cliente.organizacao_id}/{cliente.id}/{nome}", conteudo)
     except StorageError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise erro_armazenamento(exc) from exc
     arquivo_hash = hashlib.sha256(conteudo).hexdigest()
     item = ArquivoClientePortal(
         organizacao_id=cliente.organizacao_id,
@@ -2436,7 +2485,7 @@ async def enviar_arquivo_portal(
         cliente_id=cliente.id,
         nome=arquivo.filename or nome,
         caminho=caminho,
-        content_type=arquivo.content_type,
+        content_type=tipo_real,
         tamanho=len(conteudo),
         arquivo_hash=arquivo_hash,
     )

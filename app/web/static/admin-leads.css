@@ -969,6 +969,31 @@
   display: grid;
   gap: 9px;
 }
+.deletion-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 9px;
+  font-size: 0.78rem;
+}
+.deletion-bulk-bar[hidden] { display: none; }
+.deletion-bulk-bar label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.deletion-bulk-bar input[type="checkbox"],
+.deletion-pick input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 18px;
+  accent-color: #1f6b4a;
+  cursor: pointer;
+}
+.deletion-bulk-bar button { margin-left: 0; }
+.deletion-bulk-bar #deletion-selected-count { color: #68776f; margin-right: auto; }
+.deletion-pick { display: inline-flex; align-items: center; margin-right: 8px; }
+.deletion-request-card > header { align-items: center; }
 .deletion-requests-empty {
   margin: 0;
   padding-top: 9px;
@@ -1230,16 +1255,16 @@ table.lead-docs select {
   .admin-body .leads-table .leads-col-actions { width: 24%; }
 
   .admin-body .leads-table th:nth-child(1), .admin-body .leads-table td:nth-child(1) { width: 15%; }
-  .admin-body .leads-table th:nth-child(2), .admin-body .leads-table td:nth-child(2) { width: 24%; }
-  .admin-body .leads-table th:nth-child(3), .admin-body .leads-table td:nth-child(3) { width: 13%; }
-  .admin-body .leads-table th:nth-child(4), .admin-body .leads-table td:nth-child(4) { width: 10%; }
-  .admin-body .leads-table th:nth-child(5), .admin-body .leads-table td:nth-child(5) { width: 10%; }
+  .admin-body .leads-table th:nth-child(2), .admin-body .leads-table td:nth-child(2) { width: 21%; }
+  .admin-body .leads-table th:nth-child(3), .admin-body .leads-table td:nth-child(3) { width: 12%; }
+  .admin-body .leads-table th:nth-child(4), .admin-body .leads-table td:nth-child(4) { width: 9%; }
+  .admin-body .leads-table th:nth-child(5), .admin-body .leads-table td:nth-child(5) { width: 15%; }
   .admin-body .leads-table th:nth-child(6), .admin-body .leads-table td:nth-child(6) { width: 28%; }
   .admin-body .leads-table td:nth-child(1) strong,
   .admin-body .leads-table td:nth-child(1) small,
   .admin-body .leads-table td:nth-child(1) span { overflow-wrap: anywhere; }
   .admin-body .leads-table td:nth-child(4) time { white-space: nowrap; }
-  .admin-body .leads-table td:nth-child(5) .lead-status { width: 100%; min-width: 130px; box-sizing: border-box; }
+  .admin-body .leads-table td:nth-child(5) .lead-status { width: 100%; min-width: 0; box-sizing: border-box; }
   .admin-body .leads-table td:nth-child(6) .lead-row-actions { min-width: 0; width: 100%; flex-wrap: wrap; }
   .admin-body .leads-table td:nth-child(6) .lead-row-actions > * { max-width: 100%; white-space: normal; }
 }
@@ -1319,3 +1344,102 @@ table.lead-docs select {
   gap: 5px;
   font-weight: 700;
 }
+
+.deletion-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 0 0 9px;
+  font-size: 0.78rem;
+}
+.deletion-filter-bar label { display: grid; gap: 4px; font-weight: 700; }
+.deletion-filter-bar select, .deletion-filter-bar input { min-height: 36px; padding: 6px 10px; }
+.deletion-filter-bar input[type="search"] { width: min(320px, 70vw); }
+.deletion-decision { margin: 6px 0 0; font-size: 0.76rem; color: #455a50; }
+#deletion-load-more { margin-top: 10px; }
+.research-delete-preview { margin: 10px 0; font-size: 0.8rem; }
+.research-delete-preview ul {
+  margin: 6px 0 0;
+  padding: 8px 8px 8px 24px;
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid #e4e8e4;
+  border-radius: 8px;
+  background: #fafbf9;
+}
+
+.operations-views { margin: 18px 0; border: 1px solid #D1DED8; padding: 16px; border-radius: 14px; background: #fff; }
+.operations-views h2 { font-size: 1rem; margin-top: 0; }
+.operations-views p { font-size: .85rem; }
+.operations-view-controls, .operations-active-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.operations-view-controls label { display: grid; gap: 6px; max-width: 100%; }
+.operations-view-controls input, .operations-view-controls select { min-height: 44px; max-width: 100%; }
+.operations-active-filters { margin: 12px 0; font-size: .85rem; }
+.operations-active-filters button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.lead-operational-summary { border: 1px solid #D1DED8; background: #E6F5ED; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+.lead-operational-summary h3 { margin-top: 0; }
+.lead-operational-summary dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.lead-operational-summary dt { font-size: .8rem; font-weight: 700; }
+.lead-operational-summary dd { margin: 5px 0 0; overflow-wrap: anywhere; }
+.operations-overdue { color: #8a200f; font-weight: 700; }
+.operations-move-results { list-style: none; padding: 0; max-height: 220px; overflow-y: auto; }
+.operations-move-results button { width: 100%; white-space: normal; text-align: left; margin-bottom: 6px; }
+.operations-workspace :focus-visible, .operations-views :focus-visible, .operations-active-filters :focus-visible { outline: 3px solid #005927; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .operations-view-controls { align-items: stretch; }
+  .operations-view-controls label { width: 100%; }
+  .operations-view-controls input, .operations-view-controls select { width: 100%; box-sizing: border-box; }
+  .lead-operational-summary dl { grid-template-columns: 1fr; }
+}
+
+/* R01 (plano de correções 17/11/2026): controles utilizáveis no celular e
+   tabela sem compressão no tablet, preservando o layout do desktop.
+   Regras isoladas nas rotas do Centro ([data-admin-section=leads]) para
+   não alterar o CRM compartilhado, que usa este mesmo stylesheet. */
+@media (max-width: 760px) {
+  body[data-admin-section="leads"] .leads-table td .lead-status { width: 100%; min-width: 140px; }
+  body[data-admin-section="leads"] .admin-body .leads-table td:nth-child(6) .lead-row-actions,
+  body[data-admin-section="leads"] .leads-table td:nth-child(6) .lead-row-actions { min-width: 0; }
+  body[data-admin-section="leads"] .lead-row-actions { flex-wrap: wrap; }
+  body[data-admin-section="leads"] .lead-row-actions > a, body[data-admin-section="leads"] .lead-row-actions > button,
+  body[data-admin-section="leads"] .lead-row-extra > a, body[data-admin-section="leads"] .lead-row-extra > button { flex: 1 1 150px; justify-content: center; text-align: center; }
+  body[data-admin-section="leads"] .lead-row-extra { display: none; }
+  body[data-admin-section="leads"] .lead-row-actions.open .lead-row-extra { display: contents; }
+  body[data-admin-section="leads"] .lead-actions-toggle { display: inline-flex; }
+}
+@media (min-width: 761px) {
+  .lead-actions-toggle { display: none; }
+  .lead-row-extra { display: contents; }
+}
+/* Span .visually-hidden usa position:absolute; dentro da tabela com
+   min-width no tablet ele estendia a rolagem horizontal do documento. */
+body[data-admin-section="leads"] .visually-hidden { left: 0; }
+@media (min-width: 761px) and (max-width: 1080px) {
+  body[data-admin-section="leads"] .leads-table-shell { overflow-x: clip; }
+  body[data-admin-section="leads"] .crm-pipeline { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  body[data-admin-section="leads"] .admin-body .leads-table, body[data-admin-section="leads"] .leads-table { min-width: 1000px !important; }
+  body[data-admin-section="leads"] .research-view-row .lead-row-actions,
+  body[data-admin-section="leads"] .admin-body .leads-table td:nth-child(6) .lead-row-actions { min-width: 0; flex-wrap: wrap; }
+  body[data-admin-section="leads"] .lead-row-actions > a, body[data-admin-section="leads"] .lead-row-actions > button,
+  body[data-admin-section="leads"] .lead-row-extra > a, body[data-admin-section="leads"] .lead-row-extra > button { width: 100%; justify-content: center; text-align: center; }
+  body[data-admin-section="leads"] .fase-mini { max-width: 100%; }
+}
+.wa-destino-invalido { opacity: .7; cursor: help; text-decoration: underline dotted; }
+
+/* Janela de descarte de oportunidade (motivo de perda obrigatório). */
+#discard-dialog select,
+#discard-dialog input { width: 100%; box-sizing: border-box; }
+#discard-dialog form > div:last-child { flex-wrap: wrap; }
+@media (max-width: 520px) {
+  #discard-dialog { padding: 18px; }
+  #discard-dialog h2 { font-size: 1.6rem; }
+  #discard-dialog form > div:last-child { flex-direction: column-reverse; }
+  #discard-dialog form > div:last-child button { width: 100%; }
+}
+
+/* Pedido de exclusão do contato: o rótulo é longo; quebra em vez de vazar da célula. */
+body[data-admin-section="leads"] .lead-row-actions .request-delete-lead { white-space: normal; max-width: 100%; box-sizing: border-box; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
+
+/* Selo de pedido de exclusão de contato pendente: quebra de linha em vez de estourar o cartão no celular. */
+body[data-admin-section="leads"] .lead-row-actions .lead-delete-pending { white-space: normal; max-width: 100%; box-sizing: border-box; line-height: 1.25; overflow-wrap: anywhere; }

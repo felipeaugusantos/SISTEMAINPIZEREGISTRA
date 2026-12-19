@@ -7,19 +7,26 @@ const reminderForm = document.querySelector("#reminder-form");
 const postponeDialog = document.querySelector("#postpone-dialog");
 const postponeForm = document.querySelector("#postpone-form");
 let postponeReminderId = null;
+let completingReminder = false;
+let completingReminderBatch = false;
+const selectedReminders = new Set();
 let crmClientSearchTimer = null;
 const crmMessage = document.querySelector("#crm-message");
 const channels = { telefone: "Telefone", whatsapp: "WhatsApp", email: "E-mail", reuniao: "Reunião", outro: "Atendimento" };
 const dateTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 function esc(value) { const node = document.createElement("span"); node.textContent = value ?? ""; return node.innerHTML; }
+function escAttribute(value) { return esc(value).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 function show(text, kind = "error") { crmMessage.hidden = !text; crmMessage.textContent = text; crmMessage.className = `status-message ${kind}`; }
 async function api(url, options = {}) {
   const response = await fetch(url, { headers: { "Content-Type": "application/json", ...(options.headers || {}) }, ...options });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = Array.isArray(data.detail) ? data.detail.map(item => item.msg).join(" · ") : data.detail;
-    throw new Error(detail || `Não foi possível concluir (${response.status})`);
+    const error = new Error(detail || `Não foi possível concluir (${response.status})`);
+    error.status = response.status;
+    error.retryAfter = response.headers.get("Retry-After");
+    throw error;
   }
   return data;
 }
@@ -116,6 +123,13 @@ function agruparHistoricoPorCliente(itens) {
   }
   return grupos;
 }
+const crmPager = window.ZRPagination?.create({
+  id: "crm", previous: "#crm-prev", next: "#crm-next", sizes: [10,20,50,100,200],
+  get: () => ({offset: crmState.offset, limit: crmState.limit}),
+  set: value => { crmState.offset = value.offset; crmState.limit = value.limit; },
+  load: () => loadHistory(),
+
+});
 function renderHistory(data) {
   crmState.total = data.total; crmState.ultimoHistorico = data; renderMetrics(data);
   document.querySelector("#crm-total").textContent = `${data.total} registro${data.total === 1 ? "" : "s"}`;
@@ -127,6 +141,7 @@ function renderHistory(data) {
   document.querySelector("#crm-page").textContent = `Página ${page}`;
   document.querySelector("#crm-prev").disabled = crmState.offset === 0;
   document.querySelector("#crm-next").disabled = !data.tem_mais;
+  crmPager?.update(data.total);
 }
 async function loadHistory() { show(""); renderHistory(await api(`/v1/admin/crm/historico?${params()}`)); }
 async function loadAtendimentoStats() {
@@ -136,7 +151,8 @@ async function loadAtendimentoStats() {
 
 function reminderParams() {
   const query = new URLSearchParams(new FormData(reminderFilter));
-  [...query].forEach(([key, value]) => { if (!value) query.delete(key); });
+  // status vazio é "Todos"; omitir status mantém o padrão "pendente" da API.
+  [...query].forEach(([key, value]) => { if (!value && key !== "status") query.delete(key); });
   query.set("limite", crmState.remindersLimit);
   query.set("deslocamento", crmState.remindersOffset);
   return query;
@@ -148,14 +164,25 @@ function renderCustomerAlerts(items) {
   const target = document.querySelector("#crm-customer-alerts");
   target.innerHTML = items.length ? `<details class="crm-customer-alert"><summary>${items.length} cadastro${items.length === 1 ? "" : "s"} sem atualização há mais de 90 dias</summary><div>${items.map(item => `<article><span><strong>${esc(item.cliente)}</strong><small>${esc(item.empresa || "Empresa não informada")} · última atualização ${dateTime.format(new Date(item.atualizado_em))}</small></span><button class="secondary-button create-update-reminder" type="button" data-lead-id="${item.lead_id}">Criar alerta</button></article>`).join("")}</div></details>` : "";
 }
+const crm_remindersPager = window.ZRPagination?.create({
+  id: "crm-reminders", previous: "#crm-reminders-prev", next: "#crm-reminders-next", sizes: [4,10,20,50,100,200],
+  get: () => ({offset: crmState.remindersOffset, limit: crmState.remindersLimit}),
+  set: value => { crmState.remindersOffset = value.offset; crmState.remindersLimit = value.limit; },
+  load: () => loadReminders(),
+
+});
 function renderReminders(data) {
+  selectedReminders.clear();
   crmState.canManage = data.acoes.gerenciar; crmState.remindersTotal = data.total; renderReminderMetrics(data.metricas); renderCustomerAlerts(data.cadastros_para_atualizar);
   document.querySelector("#new-reminder").hidden = !crmState.canManage;
-  document.querySelector("#crm-reminders").innerHTML = data.itens.length ? data.itens.map(item => `<article class="crm-reminder ${item.vencido ? "overdue" : ""} priority-${esc(item.prioridade)}"><div><span class="crm-reminder-type">${esc(item.tipo_nome)}</span><h3>${esc(item.titulo)}</h3><p>${esc(item.cliente)}${item.empresa ? ` · ${esc(item.empresa)}` : ""}</p>${item.descricao ? `<small>${esc(item.descricao)}</small>` : ""}${item.motivo_adiamento ? `<small class="crm-reminder-motivo">Adiado: ${esc(item.motivo_adiamento)}</small>` : ""}</div><div class="crm-reminder-due"><span>${item.vencido ? "Vencido" : "Alerta"}</span><strong>${dateTime.format(new Date(item.lembrar_em))}</strong><small>${esc(item.responsavel || "Não atribuído")} · prioridade ${esc(item.prioridade)}</small></div>${crmState.canManage && item.status === "pendente" ? `<div class="crm-reminder-actions"><button class="primary-button complete-reminder" data-id="${item.id}" type="button">Concluir</button><button class="secondary-button postpone-reminder" data-id="${item.id}" type="button">Adiar 1 dia</button><button class="text-button cancel-reminder-item" data-id="${item.id}" type="button">Cancelar</button></div>` : `<span class="crm-reminder-state">${esc(item.status)}</span>`}</article>`).join("") : `<div class="crm-empty"><strong>Nenhum lembrete neste filtro.</strong><p>Crie alertas para que retornos e tarefas não dependam da memória da equipe.</p></div>`;
+  document.querySelector("#crm-reminders").innerHTML = data.itens.length ? data.itens.map(item => `<article class="crm-reminder ${item.vencido ? "overdue" : ""} priority-${esc(item.prioridade)}"><div><span class="crm-reminder-type">${esc(item.tipo_nome)}</span><h3>${esc(item.titulo)}</h3><p>${esc(item.cliente)}${item.empresa ? ` · ${esc(item.empresa)}` : ""}</p>${item.descricao ? `<small>${esc(item.descricao)}</small>` : ""}${item.motivo_adiamento ? `<small class="crm-reminder-motivo">Adiado: ${esc(item.motivo_adiamento)}</small>` : ""}</div><div class="crm-reminder-due"><span>${item.vencido ? "Vencido" : "Alerta"}</span><strong>${dateTime.format(new Date(item.lembrar_em))}</strong><small>${esc(item.responsavel || "Não atribuído")} · prioridade ${esc(item.prioridade)}</small></div>${crmState.canManage && item.status === "pendente" ? `<div class="crm-reminder-actions"><label class="crm-reminder-select"><input type="checkbox" class="select-reminder" data-id="${item.id}" aria-label="${escAttribute(`Selecionar lembrete: ${item.titulo}`)}"> Selecionar</label><button class="primary-button complete-reminder" data-id="${item.id}" type="button">Concluir</button><button class="secondary-button postpone-reminder" data-id="${item.id}" type="button">Adiar 1 dia</button><button class="text-button cancel-reminder-item" data-id="${item.id}" type="button">Cancelar</button></div>` : `<span class="crm-reminder-state">${esc(item.status)}</span>`}</article>`).join("") : `<div class="crm-empty"><strong>Nenhum lembrete neste filtro.</strong><p>Crie alertas para que retornos e tarefas não dependam da memória da equipe.</p></div>`;
+  document.querySelector("#crm-reminder-bulk").hidden = !crmState.canManage || !data.itens.some(item => item.status === "pendente");
+  setCompletingReminder(completingReminder);
   const page = Math.floor(crmState.remindersOffset / crmState.remindersLimit) + 1;
   document.querySelector("#crm-reminders-page").textContent = `Página ${page}`;
   document.querySelector("#crm-reminders-prev").disabled = crmState.remindersOffset === 0;
   document.querySelector("#crm-reminders-next").disabled = !data.tem_mais;
+  crm_remindersPager?.update(data.total);
 }
 async function loadReminders() {
   let data = await api(`/v1/admin/crm/lembretes?${reminderParams()}`);
@@ -210,6 +237,83 @@ async function pesquisarClientesLembrete(termo) {
 }
 async function updateReminder(id, payload) { await api(`/v1/admin/crm/lembretes/${id}`, { method: "PATCH", body: JSON.stringify(payload) }); await loadReminders(); }
 
+function syncReminderSelection() {
+  const boxes = [...document.querySelectorAll("#crm-reminders .select-reminder")];
+  const all = document.querySelector("#crm-reminder-select-page");
+  all.checked = boxes.length > 0 && selectedReminders.size === boxes.length;
+  all.indeterminate = selectedReminders.size > 0 && selectedReminders.size < boxes.length;
+  all.disabled = completingReminder || !boxes.length;
+  boxes.forEach(box => { box.checked = selectedReminders.has(Number(box.dataset.id)); box.disabled = completingReminder; });
+  document.querySelector("#crm-reminder-selection").textContent = `${selectedReminders.size} selecionado(s)`;
+  const button = document.querySelector("#crm-reminder-complete-selected");
+  button.disabled = completingReminder || !selectedReminders.size;
+  button.textContent = completingReminderBatch ? "Salvando lote…" : "Concluir selecionados";
+  button.setAttribute("aria-busy", String(completingReminderBatch));
+}
+function setCompletingReminder(pending) {
+  completingReminder = pending;
+  syncReminderSelection();
+  document.querySelector("#crm-reminder-filter").inert = pending;
+  document.querySelector('[aria-label="Paginação dos lembretes"]').inert = pending;
+  document.querySelectorAll("#crm-reminders .postpone-reminder, #crm-reminders .cancel-reminder-item").forEach(button => { button.disabled = pending; });
+  document.querySelectorAll("#crm-reminders .complete-reminder").forEach(button => {
+    button.disabled = pending;
+    button.setAttribute("aria-busy", String(pending));
+    button.textContent = pending ? "Salvando…" : "Concluir";
+  });
+}
+async function completeReminder(id) {
+  // Keep the lock through the list refresh, including any replacement buttons.
+  if (completingReminder) return;
+  setCompletingReminder(true);
+  try { await updateReminder(id, { status: "concluido" }); }
+  finally { setCompletingReminder(false); }
+}
+
+async function completeSelectedReminders() {
+  if (completingReminder || !crmState.canManage || !selectedReminders.size) return;
+  const ids = [...selectedReminders];
+  if (!window.confirm(`Concluir ${ids.length} lembrete(s) selecionado(s) desta página? Só confirme se as tarefas já foram realizadas.`)) return;
+  completingReminderBatch = true;
+  setCompletingReminder(true);
+  const statusBox = document.querySelector("#crm-reminder-bulk-message");
+  statusBox.hidden = false;
+  statusBox.className = "status-message loading";
+  statusBox.textContent = `Salvando ${ids.length} lembrete(s)…`;
+  let message, kind = "success";
+  try {
+    const result = await api("/v1/admin/crm/lembretes/concluir-em-lote", { method: "POST", body: JSON.stringify({ ids }) });
+    message = `${result.concluidos.length} lembrete(s) concluído(s). ${result.ignorados.length} já não estavam pendentes e foram mantidos sem alteração.`;
+  } catch (error) {
+    kind = "error";
+    message = error.status === 429
+      ? `Limite de alterações atingido. Aguarde ${error.retryAfter ? `o prazo indicado pelo servidor (${error.retryAfter})` : "pelo menos um minuto"} antes de tentar novamente. Nenhuma repetição automática foi feita.`
+      : `${error.message}. O resultado pode não ter sido confirmado; confira a lista atualizada antes de tentar novamente.`;
+  }
+  try { await loadReminders(); }
+  catch (error) { kind = "error"; message += ` Não foi possível atualizar a lista: ${error.message}. Atualize a página antes de tentar novamente.`; }
+  finally {
+    completingReminderBatch = false;
+    selectedReminders.clear();
+    setCompletingReminder(false);
+    statusBox.className = `status-message ${kind}`;
+    statusBox.textContent = message;
+  }
+}
+document.querySelector("#crm-reminder-complete-selected").addEventListener("click", completeSelectedReminders);
+document.querySelector("#crm-reminder-select-page").addEventListener("change", event => {
+  if (completingReminder) return;
+  selectedReminders.clear();
+  if (event.target.checked) document.querySelectorAll("#crm-reminders .select-reminder").forEach(box => selectedReminders.add(Number(box.dataset.id)));
+  syncReminderSelection();
+});
+document.querySelector("#crm-reminders").addEventListener("change", event => {
+  if (completingReminder || !event.target.matches(".select-reminder")) return;
+  const id = Number(event.target.dataset.id);
+  if (event.target.checked) selectedReminders.add(id); else selectedReminders.delete(id);
+  syncReminderSelection();
+});
+
 form.addEventListener("submit", event => { event.preventDefault(); crmState.offset = 0; loadHistory().catch(error => show(error.message)); });
 reminderFilter.addEventListener("submit", event => { event.preventDefault(); crmState.remindersOffset = 0; loadReminders().catch(error => show(error.message)); });
 document.querySelector("#crm-reminders-prev").addEventListener("click", () => { crmState.remindersOffset = Math.max(0, crmState.remindersOffset - crmState.remindersLimit); loadReminders().catch(error => show(error.message)); });
@@ -220,7 +324,8 @@ document.querySelector("#crm-next").addEventListener("click", () => { if (crmSta
 document.querySelector("#new-reminder").addEventListener("click", () => openReminder());
 document.querySelector("#crm-client-search").addEventListener("input", event => {
   clearTimeout(crmClientSearchTimer);
-  crmClientSearchTimer = setTimeout(() => pesquisarClientesLembrete(event.currentTarget.value), 250);
+  const termo = event.currentTarget.value;
+  crmClientSearchTimer = setTimeout(() => pesquisarClientesLembrete(termo), 250);
 });
 document.querySelector("#crm-client-results").addEventListener("click", event => {
   const option = event.target.closest("[data-lead-id]"); if (!option) return;
@@ -247,15 +352,18 @@ document.querySelector("#close-reminder").addEventListener("click", () => remind
 document.querySelector("#cancel-reminder").addEventListener("click", () => reminderDialog.close());
 document.querySelector("#crm-customer-alerts").addEventListener("click", event => { const button = event.target.closest(".create-update-reminder"); if (button) openReminder(button.dataset.leadId, "atualizar_cadastro", button.closest("article")?.querySelector("strong")?.textContent || ""); });
 document.querySelector("#crm-reminders").addEventListener("click", event => {
+  if (completingReminder) return;
   const complete = event.target.closest(".complete-reminder"), postpone = event.target.closest(".postpone-reminder"), cancel = event.target.closest(".cancel-reminder-item");
-  if (complete) updateReminder(complete.dataset.id, { status: "concluido" }).catch(error => show(error.message));
+  if (complete) completeReminder(complete.dataset.id).catch(error => show(error.message));
   if (postpone) openPostpone(postpone.dataset.id);
   if (cancel) updateReminder(cancel.dataset.id, { status: "cancelado" }).catch(error => show(error.message));
 });
 document.querySelector("#close-postpone").addEventListener("click", () => postponeDialog.close());
 document.querySelector("#cancel-postpone").addEventListener("click", () => postponeDialog.close());
 postponeForm.addEventListener("submit", async event => {
-  event.preventDefault(); const motivo = new FormData(postponeForm).get("motivo").trim();
+  event.preventDefault();
+  if (completingReminder) return;
+  const motivo = new FormData(postponeForm).get("motivo").trim();
   if (!motivo) return;
   const statusBox = document.querySelector("#postpone-message"); statusBox.hidden = false; statusBox.className = "status-message loading"; statusBox.textContent = "Salvando…";
   try {

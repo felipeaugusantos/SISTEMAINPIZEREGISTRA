@@ -52,7 +52,6 @@ from app.api.pesquisas import router as pesquisas_router
 from app.api.politicas_privacidade import public_router as politicas_privacidade_public_router
 from app.api.politicas_privacidade import router as politicas_privacidade_router
 from app.api.portal_cliente import router as portal_cliente_router
-from app.api.suporte import router as suporte_router
 from app.api.portfolio_pi import portal_router as portfolio_pi_portal_router
 from app.api.portfolio_pi import router as portfolio_pi_router
 from app.api.privacidade import router as privacidade_router
@@ -67,6 +66,7 @@ from app.api.saas import exigir_superadmin
 from app.api.saas import router as saas_router
 from app.api.scripts_atendimento_config import router as scripts_atendimento_config_router
 from app.api.social_auth import router as social_auth_router
+from app.api.suporte import router as suporte_router
 from app.api.tv_monitoramento import router as tv_monitoramento_router
 from app.api.usuarios import router as usuarios_router
 from app.api.versoes_sistema import router as versoes_sistema_router

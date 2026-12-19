@@ -165,6 +165,8 @@ async def test_admin_abre_chamado_conta_primeiro_atendimento():
     chamado = next(o for o in session.adicionados if isinstance(o, ChamadoSuporte))
     assert resultado["numero"] == "CH-000001" and chamado.origem == "admin"
     assert chamado.primeira_resposta_em is not None and chamado.responsavel_id == 1
+    # Definido no Python: o UPDATE não pode deixar o atributo para o banco.
+    assert chamado.atualizado_em is not None
 
 
 @pytest.mark.asyncio

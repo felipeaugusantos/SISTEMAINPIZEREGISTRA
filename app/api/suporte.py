@@ -442,6 +442,9 @@ async def abrir_chamado_admin(dados: ChamadoAdminInput, request: Request, sessio
     )
     # Aberto pela equipe: a mensagem inicial já conta como primeiro atendimento.
     chamado.primeira_resposta_em = agora()
+    # Explícito: sem isso o onupdate=func.now() expira o atributo no UPDATE e a
+    # serialização dispara lazy load fora do greenlet (MissingGreenlet).
+    chamado.atualizado_em = agora()
     _auditar_operador(session, usuario, request, "abrir_chamado", f"chamado:{chamado.id}")
     await session.commit()
     return _serializar(chamado, admin=True)

@@ -763,6 +763,12 @@ class SupressaoProspeccaoListResponse(BaseModel):
     itens: list[SupressaoProspeccaoResponse]
 
 
+class PrimeiroContatoRequest(BaseModel):
+    canal: Literal["email", "whatsapp"]
+    assunto: str | None = Field(default=None, max_length=200)
+    mensagem: str = Field(min_length=10, max_length=3000)
+
+
 class ProspectStatusUpdate(BaseModel):
     status: Literal["rejeitado"]
     motivo_descarte: str = Field(min_length=2, max_length=30)

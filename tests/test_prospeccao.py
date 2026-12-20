@@ -1828,3 +1828,60 @@ def test_coletar_campanha_restaura_status_quando_enfileirar_falha(monkeypatch: p
 
     assert resposta.status_code == 500
     assert campanha.status == "pausada"
+
+
+# --- Primeiro contato ---
+
+CSRF = {"X-CSRF-Token": "csrf-teste"}
+CONTATO_EMAIL = {"canal": "email", "assunto": "Sua marca", "mensagem": "Olá, podemos conversar sobre a sua marca?"}
+
+
+def test_primeiro_contato_por_email_envia_com_aviso_de_saida_e_registra(monkeypatch: pytest.MonkeyPatch) -> None:
+    enviados: list = []
+
+    async def _enviar(destinatario, assunto, corpo, **_kwargs):
+        enviados.append((destinatario, assunto, corpo))
+
+    monkeypatch.setattr("app.api.prospeccao.enviar_email_prospeccao_lead", _enviar)
+    session = _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=None))
+
+    resposta = TestClient(app).post("/v1/admin/prospects/5/primeiro-contato", json=CONTATO_EMAIL, headers=CSRF)
+
+    assert resposta.status_code == 201, resposta.text
+    assert enviados[0][0] == "empresa@teste.local"
+    assert "SAIR" in enviados[0][2]
+    assert any(getattr(item, "status", None) == "contato_email" for item in session.adicionados)
+
+
+def test_primeiro_contato_por_whatsapp_devolve_link_sem_enviar() -> None:
+    _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=None), FakeResult(scalar=None))
+
+    resposta = TestClient(app).post(
+        "/v1/admin/prospects/5/primeiro-contato",
+        json={"canal": "whatsapp", "mensagem": "Olá, podemos conversar?"},
+        headers=CSRF,
+    )
+
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["link"].startswith("https://wa.me/5511988887777?text=")
+
+
+def test_primeiro_contato_bloqueia_suprimido(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _nao_enviar(*_args, **_kwargs):
+        raise AssertionError("não deveria enviar")
+
+    monkeypatch.setattr("app.api.prospeccao.enviar_email_prospeccao_lead", _nao_enviar)
+    _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=1))
+
+    resposta = TestClient(app).post("/v1/admin/prospects/5/primeiro-contato", json=CONTATO_EMAIL, headers=CSRF)
+
+    assert resposta.status_code == 422
+    assert "supressão" in resposta.json()["detail"]
+
+
+def test_primeiro_contato_bloqueia_prospect_descartado() -> None:
+    _sessao_admin(FakeResult(scalar=_prospect(status=StatusProspect.REJEITADO.value)))
+
+    resposta = TestClient(app).post("/v1/admin/prospects/5/primeiro-contato", json=CONTATO_EMAIL, headers=CSRF)
+
+    assert resposta.status_code == 422

@@ -90,7 +90,7 @@
 .finance-metrics article.danger::after{background:#c94b39}
 .finance-metrics article>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .finance-metrics article i{display:grid;width:29px;height:29px;place-items:center;border-radius:9px;background:#edf4ef;color:#526c5d;font-size:.64rem;font-style:normal;font-weight:900}
-.finance-metrics small{display:block;margin-top:4px;color:#718077;font-size:.7rem}
+.finance-metrics small{display:block;margin-top:4px;color:#4d5f55;font-size:.7rem}
 .finance-executive{display:grid;grid-template-columns:minmax(330px,1.1fr) minmax(330px,.9fr);gap:14px}
 .finance-executive>article{border:1px solid var(--line);border-radius:20px;background:#fffefa;box-shadow:0 10px 28px #173d290d}
 .finance-executive header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}

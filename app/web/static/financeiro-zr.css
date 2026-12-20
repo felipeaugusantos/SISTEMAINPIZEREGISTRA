@@ -26,7 +26,7 @@
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-empty { border-color: var(--zr-sage); color: var(--zr-text2); }
 /* Status e natureza (semântica preservada) */
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.nature.receber, .finance-status.pago) { color: var(--zr-green-dark); background: var(--zr-mint); }
-:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .nature.pagar { color: var(--zr-danger); background: #fbe7e5; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .nature.pagar { color: #a02a20; background: #fbe7e5; }
 /* Campos */
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea) { border-color: var(--zr-line); }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }

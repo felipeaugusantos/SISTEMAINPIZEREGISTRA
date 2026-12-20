@@ -92,7 +92,7 @@ def test_pagina_financeira_e_protegida_por_permissao() -> None:
         assert response.status_code == 200
         assert "Controle contas a pagar e receber" in response.text
         assert "Novo lançamento" in response.text
-        assert "admin-financeiro.css?v=19" in response.text
+        assert "admin-financeiro.css?v=20" in response.text
         assert "admin-financeiro.js?v=20" in response.text
         assert 'id="company-search-query"' in response.text
         assert 'placeholder="Digite o nome ou / para carregar a lista"' in response.text

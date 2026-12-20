@@ -12,12 +12,14 @@ import io
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.email_leads_config import substituir_placeholders_organizacao
 from app.api.juridico import FUSO_BRASIL
 from app.api.leads import _garantir_proxima_acao_padrao
 from app.api.pesquisas import detectar_pesquisa_duplicada
@@ -26,9 +28,12 @@ from app.auth import UsuarioAutenticado, exigir_permissao, hash_ip
 from app.cnae import descricao_cnae
 from app.crm import registrar_consentimento_prospeccao_comercial
 from app.database import get_session
+from app.emailing import enviar_email_prospeccao_lead, erro_cota_diaria_email
 from app.ia_sombra import enfileirar_qualificacao_ia_se_ativa
 from app.importacao_planilha import TAMANHO_MAXIMO_IMPORTACAO, ler_planilha, valor_coluna
 from app.malware_scan import escanear_upload_ou_rejeitar
+from app.marca import marca_organizacao
+from app.mensageria import normalizar_telefone, verificar_permissao_envio
 from app.models import (
     CampanhaProspeccao,
     EmpresaCRM,
@@ -36,6 +41,7 @@ from app.models import (
     HistoricoStatusProspect,
     ImportacaoCnpjRfb,
     Lead,
+    Organizacao,
     PesquisaMarca,
     PoliticaProspeccao,
     Prospect,
@@ -62,6 +68,7 @@ from app.schemas import (
     MesclarProspectRequest,
     PoliticaProspeccaoResponse,
     PoliticaProspeccaoUpdate,
+    PrimeiroContatoRequest,
     ProspectCreate,
     ProspectListResponse,
     ProspectResponse,
@@ -70,6 +77,7 @@ from app.schemas import (
     SupressaoProspeccaoListResponse,
     SupressaoProspeccaoResponse,
 )
+from app.settings import get_settings
 
 router = APIRouter(prefix="/v1/admin/prospects", tags=["prospeccao"])
 router_campanhas = APIRouter(prefix="/v1/admin/prospeccao", tags=["prospeccao"])
@@ -85,6 +93,8 @@ ProspeccaoExportDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("pr
 _limitar_cadastro_manual = RateLimiter(limite=30, janela_segundos=60, escopo="radar-cadastro-manual")
 _limitar_importacao = RateLimiter(limite=5, janela_segundos=300, escopo="radar-importacao")
 _limitar_campanhas = RateLimiter(limite=10, janela_segundos=300, escopo="radar-campanhas")
+# Primeiro contato é um a um: o teto impede usar a rota como disparo em massa.
+_limitar_primeiro_contato = RateLimiter(limite=20, janela_segundos=600, escopo="radar-primeiro-contato")
 
 
 def _aplicar_limite_radar(limitador: RateLimiter, usuario: UsuarioAutenticado) -> None:
@@ -749,6 +759,159 @@ async def mesclar_prospect(
     await session.commit()
     await session.refresh(primario)
     return _prospect_response(primario)
+
+
+# --- Primeiro contato com o prospect ---------------------------------------
+#
+# Um prospect por vez, sempre revisado por uma pessoa. E-mail sai pelo SMTP da
+# plataforma; WhatsApp só abre a conversa (wa.me) no aparelho de quem atende --
+# o sistema não envia, apenas registra.
+
+STATUS_COM_PRIMEIRO_CONTATO = (StatusProspect.NOVO.value, StatusProspect.APROVADO.value)
+AVISO_SAIDA_CONTATO = "Se não quiser receber novos contatos, é só responder SAIR."
+
+
+def _mensagem_primeiro_contato(prospect: Prospect, org: Organizacao | None) -> tuple[str, str]:
+    empresa = prospect.nome_fantasia or prospect.razao_social
+    assunto = f"A marca da {empresa} está protegida?"[:200]
+    corpo = (
+        f"Olá! Falo com o responsável pela {empresa}?\n\n"
+        "Sou da {{organizacao.nome}} e trabalhamos com registro de marcas no INPI. "
+        "Encontramos sua empresa nos dados públicos do CNPJ e gostaríamos de saber se o nome "
+        "que vocês usam já está registrado.\n\n"
+        "Se fizer sentido, podemos fazer uma pesquisa inicial e explicar os próximos passos. "
+        "Podemos conversar?\n\n"
+        "{{organizacao.nome}}\n{{organizacao.telefone}}\n\n"
+        f"{AVISO_SAIDA_CONTATO}"
+    )
+    return assunto, substituir_placeholders_organizacao(corpo, org)
+
+
+async def _bloqueio_primeiro_contato(session: AsyncSession, prospect: Prospect) -> str | None:
+    """Por que este prospect não pode ser abordado em nenhum canal (None = pode)."""
+    if prospect.status not in STATUS_COM_PRIMEIRO_CONTATO:
+        if prospect.status == StatusProspect.CONVERTIDO_LEAD.value:
+            return "Este prospect já virou lead: faça o contato pela tela de Leads."
+        return "Este prospect foi descartado ou marcado como duplicado."
+    if prospect.empresa_crm_id or prospect.lead_id:
+        return "Esta empresa já é lead ou cliente no CRM."
+    if await _esta_suprimido(session, prospect.organizacao_id, prospect.cnpj, (prospect.email or "").lower()):
+        return "Este CNPJ/e-mail está na lista de supressão (opt-out)."
+    # Os vínculos gravados no prospect não bastam: o lead casado na entrada não é guardado, e o lead ou
+    # cliente pode ter sido criado depois. Confere o CRM de agora.
+    lead_id, empresa_crm_id = await _correspondencia_crm(
+        session,
+        prospect.organizacao_id,
+        prospect.cnpj,
+        _digitos(prospect.telefone),
+        (prospect.email or "").lower(),
+    )
+    if lead_id or empresa_crm_id:
+        return "Esta empresa já é lead ou cliente no CRM."
+    return None
+
+
+async def _whatsapp_do_prospect(session: AsyncSession, prospect: Prospect) -> str | None:
+    """Celular pronto para o wa.me, ou None se não houver ou se o número pediu para sair."""
+    numero = normalizar_telefone(prospect.telefone)
+    if numero is None:
+        return None
+    permitido, _ = await verificar_permissao_envio(session, prospect.organizacao_id, "prospeccao", numero)
+    return numero if permitido else None
+
+
+async def _contatos_anteriores(session: AsyncSession, prospect: Prospect) -> list[HistoricoStatusProspect]:
+    return list(
+        (
+            await session.execute(
+                select(HistoricoStatusProspect)
+                .where(
+                    HistoricoStatusProspect.organizacao_id == prospect.organizacao_id,
+                    HistoricoStatusProspect.prospect_id == prospect.id,
+                    HistoricoStatusProspect.status.in_(("contato_email", "contato_whatsapp")),
+                )
+                .order_by(HistoricoStatusProspect.entrou_em.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+@router.get("/{prospect_id}/primeiro-contato")
+async def preparar_primeiro_contato(prospect_id: int, session: SessionDep, usuario: ProspeccaoManageDep) -> dict:
+    prospect = await _buscar_prospect(session, prospect_id, usuario.organizacao_id)
+    bloqueio = await _bloqueio_primeiro_contato(session, prospect)
+    org = await session.get(Organizacao, usuario.organizacao_id)
+    assunto, mensagem = _mensagem_primeiro_contato(prospect, org)
+    return {
+        "bloqueio": bloqueio,
+        "assunto": assunto,
+        "mensagem": mensagem,
+        "email": None if bloqueio else prospect.email,
+        "email_habilitado": get_settings().email_enabled,
+        "whatsapp": None if bloqueio else await _whatsapp_do_prospect(session, prospect),
+        "contatos": [
+            {"canal": item.status.removeprefix("contato_"), "em": item.entrou_em, "por": item.por}
+            for item in await _contatos_anteriores(session, prospect)
+        ],
+    }
+
+
+@router.post("/{prospect_id}/primeiro-contato", status_code=status.HTTP_201_CREATED)
+async def registrar_primeiro_contato(
+    prospect_id: int,
+    dados: PrimeiroContatoRequest,
+    request: Request,
+    session: SessionDep,
+    usuario: ProspeccaoManageDep,
+) -> dict:
+    _aplicar_limite_radar(_limitar_primeiro_contato, usuario)
+    prospect = await _buscar_prospect(session, prospect_id, usuario.organizacao_id)
+    bloqueio = await _bloqueio_primeiro_contato(session, prospect)
+    if bloqueio:
+        raise HTTPException(422, bloqueio)
+    texto = dados.mensagem.strip()
+    if "SAIR" not in texto:
+        texto = f"{texto}\n\n{AVISO_SAIDA_CONTATO}"
+
+    link = None
+    if dados.canal == "whatsapp":
+        numero = await _whatsapp_do_prospect(session, prospect)
+        if numero is None:
+            raise HTTPException(422, "Sem celular válido, ou o número pediu para não ser contatado.")
+        link = f"https://wa.me/{numero}?text={quote(texto)}"
+    else:
+        if not prospect.email:
+            raise HTTPException(422, "Este prospect não tem e-mail.")
+        if not dados.assunto or not dados.assunto.strip():
+            raise HTTPException(422, "Informe o assunto do e-mail.")
+        org = await session.get(Organizacao, usuario.organizacao_id)
+        marca = marca_organizacao(org) if org else None
+        try:
+            await enviar_email_prospeccao_lead(
+                prospect.email,
+                dados.assunto.strip(),
+                texto,
+                reply_to=usuario.email,
+                organizacao_nome=marca["nome"] if marca and marca["propria"] else None,
+            )
+        except Exception as exc:
+            if erro_cota_diaria_email(exc):
+                raise HTTPException(429, "Limite diário do provedor de e-mail atingido.") from exc
+            raise HTTPException(502, "Não foi possível enviar o e-mail agora. Tente novamente.") from exc
+
+    session.add(
+        HistoricoStatusProspect(
+            organizacao_id=usuario.organizacao_id,
+            prospect_id=prospect.id,
+            status=f"contato_{dados.canal}",
+            por=usuario.nome or "sistema",
+        )
+    )
+    _auditar(session, request, usuario, "primeiro_contato", f"prospect:{prospect.id}", {"canal": dados.canal})
+    await session.commit()
+    return {"canal": dados.canal, "link": link}
 
 
 @router.get("/{prospect_id}", response_model=ProspectResponse)

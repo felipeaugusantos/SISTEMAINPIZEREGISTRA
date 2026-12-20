@@ -10,9 +10,9 @@
   <link rel="stylesheet" href="/static/admin-prospeccao.css?v=12">
   <script src="/static/admin-shell.js?v=62" defer></script>
   <link rel="stylesheet" href="/static/admin-pagination.css?v=1"><script src="/static/admin-pagination.js?v=1" defer></script>
-  <script src="/static/admin-prospeccao.js?v=22" defer></script>
+  <script src="/static/admin-prospeccao.js?v=24" defer></script>
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
-  <link rel="stylesheet" href="/static/prospeccao-zr.css?v=1">
+  <link rel="stylesheet" href="/static/prospeccao-zr.css?v=2">
 </head>
 <body class="admin-body" data-admin-section="prospeccao">
   <main class="admin-main prospeccao-main">
@@ -172,6 +172,8 @@
 
       <details><summary>5. Aprovação → Lead → Cliente</summary><p>Aprovação pode ser manual (botão "Aprovar") ou automática — em "Aprovação automática" no topo da tela, você define um score mínimo e, a partir daí, todo prospect que atingir esse score é aprovado sozinho. Vem desligada por padrão. Depois de aprovado (ou direto de "novo", se preferir pular a etapa), "Converter em lead" joga o prospect no funil comercial de sempre — CRM, propostas, processo no INPI.</p></details>
 
+      <details><summary>Primeiro contato</summary><p>Botão "Primeiro contato" no card. Abre uma mensagem pronta para você revisar e enviar por e-mail ou abrir no WhatsApp (só celular), uma empresa por vez. O contato fica na linha do tempo. Quem está na lista de supressão não pode ser contatado.</p></details>
+
       <details><summary>6. Lista de supressão (opt-out)</summary><p>Quando uma empresa ou contato pede para não ser mais prospectado, cadastre o CNPJ e/ou e-mail em "Lista de supressão", na seção abaixo do funil. Qualquer prospect já existente que bata com um dos dois é descartado e anonimizado na hora; novas campanhas e importações passam a ignorar esse CNPJ/e-mail automaticamente, para sempre.</p></details>
 
       <section class="help-glossary">
@@ -186,6 +188,17 @@
       </section>
       <p class="help-intro">O que roda sozinho: só o cálculo de score, disparado automaticamente assim que a triagem de marca termina (é o último dado que falta para calcular). Coleta de campanha, enriquecimento e a primeira triagem sempre precisam de um clique.</p>
     </div>
+  </dialog>
+
+  <dialog id="contato-dialog" class="prospeccao-dialog">
+    <form id="contato-form" method="dialog">
+      <header><div><p class="eyebrow">ABORDAGEM</p><h2>Primeiro contato</h2></div><button id="close-contato" type="button" aria-label="Fechar">×</button></header>
+      <p id="contato-historico" class="import-hint" role="status"></p>
+      <label><span>Assunto <small>(só no e-mail)</small></span><input name="assunto" maxlength="200"></label>
+      <label><span>Mensagem <small>revise antes de enviar</small></span><textarea name="mensagem" rows="12" minlength="10" maxlength="3000" required></textarea></label>
+      <p class="import-hint">O WhatsApp abre no seu aparelho e é você quem envia. Se a empresa responder SAIR, cadastre-a na lista de supressão.</p>
+      <footer><button id="cancel-contato" class="secondary-button" type="button">Cancelar</button><button id="contato-whatsapp" class="secondary-button" type="button" hidden>Abrir no WhatsApp</button><button id="contato-email" class="primary-button" type="button" hidden>Enviar e-mail</button></footer>
+    </form>
   </dialog>
 
   <dialog id="detalhe-dialog" class="prospeccao-dialog prospeccao-detalhe-dialog">

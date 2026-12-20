@@ -36,3 +36,4 @@
 /* Botões */
 [data-admin-section="prospeccao"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 [data-admin-section="prospeccao"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }
+#contato-dialog [hidden] { display: none; }

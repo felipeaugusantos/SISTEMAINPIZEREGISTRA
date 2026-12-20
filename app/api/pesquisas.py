@@ -177,7 +177,7 @@ async def criar_pesquisa(
         raise HTTPException(status_code=403, detail="Modulo de consulta indisponivel no plano")
     await validar_limite_pesquisas(session, organizacao)
     empresa = await obter_ou_criar_empresa(session, organizacao.id, dados.empresa)
-    lead = await buscar_lead_ativo_por_email(session, organizacao.id, dados.email_corporativo)
+    lead = await buscar_lead_ativo_por_email(session, organizacao.id, dados.email_corporativo, dados.marca)
     if lead is not None and lead.contato_id is not None:
         # Corrige vínculos legados inválidos antes do autoflush da atualização.
         with session.no_autoflush:
@@ -341,7 +341,7 @@ async def _localizar_pesquisa_do_par(
     Mesmo caminho de deduplicação do formulário público: primeiro o lead
     ativo pelo e-mail, depois a pesquisa da marca para aquele lead.
     """
-    lead = await buscar_lead_ativo_por_email(session, organizacao_id, email)
+    lead = await buscar_lead_ativo_por_email(session, organizacao_id, email, marca)
     if lead is None:
         return None
     return await detectar_pesquisa_duplicada(session, organizacao_id, lead.id, marca)

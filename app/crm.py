@@ -2,7 +2,7 @@ import re
 import unicodedata
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import case, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -1036,11 +1036,21 @@ def email_sintetico_por_telefone(telefone: str) -> str:
     return f"presencial-{digitos}@{DOMINIO_CLIENTE_SEM_EMAIL}"
 
 
-async def buscar_lead_ativo_por_email(session: AsyncSession, organizacao_id: int, email: str) -> Lead | None:
-    """Localiza o contato ativo pelo identificador único usado pelo banco.
+def ordem_por_marca(marca: str | None) -> list:
+    """Critério de ordenação que prioriza a oportunidade da marca informada."""
+    alvo = (marca or "").strip().lower()
+    return [case((func.lower(func.trim(Lead.marca)) == alvo, 0), else_=1)] if alvo else []
 
-    A empresa da pesquisa não faz parte da chave única do contato. O vínculo
-    específico com a empresa fica registrado na própria pesquisa.
+
+async def buscar_lead_ativo_por_email(
+    session: AsyncSession, organizacao_id: int, email: str, marca: str | None = None
+) -> Lead | None:
+    """Localiza a oportunidade ativa de um e-mail.
+
+    O mesmo contato pode ter várias (uma por marca): com ``marca``, a da mesma
+    marca vem primeiro; sem correspondência, a atualizada mais recentemente.
+    A empresa da pesquisa não participa da busca -- o vínculo específico com a
+    empresa fica registrado na própria pesquisa.
     """
     email_normalizado = email.strip().lower()
     if not email_normalizado:
@@ -1053,7 +1063,7 @@ async def buscar_lead_ativo_por_email(session: AsyncSession, organizacao_id: int
                 Lead.arquivado_em.is_(None),
                 func.lower(Lead.email) == email_normalizado,
             )
-            .order_by(Lead.atualizado_em.desc())
+            .order_by(*ordem_por_marca(marca), Lead.atualizado_em.desc())
             .limit(1)
         )
     ).scalar_one_or_none()

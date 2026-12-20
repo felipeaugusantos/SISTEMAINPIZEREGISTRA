@@ -438,13 +438,22 @@ async function renderLogoCliente(lead) {
   });
 }
 
+// <input type="datetime-local"> mostra e devolve horário LOCAL. Preenchê-lo com
+// toISOString() (UTC) fazia a data andar o valor do fuso a cada salvamento.
+function paraCampoLocal(iso) {
+  if (!iso) return "";
+  const data = new Date(iso);
+  data.setMinutes(data.getMinutes() - data.getTimezoneOffset());
+  return data.toISOString().slice(0, 16);
+}
+
 async function abrirRegistroAtendimento(leadId, pesquisaId) {
   await loadContext();
   state.openLeadId = leadId;
   let proximaAcao = "";
   const response = await fetch(`/v1/admin/leads/${leadId}`);
   const lead = await response.json().catch(() => ({}));
-  proximaAcao = lead.proxima_acao_em ? new Date(lead.proxima_acao_em).toISOString().slice(0, 16) : "";
+  proximaAcao = paraCampoLocal(lead.proxima_acao_em);
   if (!response.ok) { alert(lead.detail || "Não foi possível carregar o atendimento."); return; }
   root.querySelector("#lead-dialog-title").textContent = `Registrar atendimento · ${lead.nome}`;
   // Achado da auditoria de Leads/CRM (10/09/2026, Hipótese 8): este
@@ -537,7 +546,7 @@ async function openLead(id, selectedResearchId = null) {
           <label><span>Detalhe (opcional)</span><input name="motivo_perda_detalhe" maxlength="500" value="${escapeHtml(lead.motivo_perda_detalhe || "")}" placeholder="Ex.: fechou com concorrente X" /></label>
         </div>
         <label><span>Responsável</span><select name="responsavel_id">${ownerOptions(lead.responsavel_id)}</select></label>
-        <label><span>Próxima ação</span><input name="proxima_acao_em" type="datetime-local" value="${lead.proxima_acao_em ? new Date(lead.proxima_acao_em).toISOString().slice(0, 16) : ""}" /></label>
+        <label><span>Próxima ação</span><input name="proxima_acao_em" type="datetime-local" value="${paraCampoLocal(lead.proxima_acao_em)}" /></label>
         ${state.canPii ? `<label><span>Tags, separadas por vírgula</span><input name="tags" maxlength="400" value="${escapeHtml((lead.tags || []).join(", "))}" /></label>` : ""}
         ${state.canPii ? `<label><span>CPF/CNPJ</span><input name="documento" inputmode="numeric" maxlength="18" value="${escapeHtml(lead.documento || "")}" placeholder="Somente para cadastro interno" /></label>` : ""}
         ${state.canPii ? `<label class="lead-notes"><span>Anotações internas</span><textarea name="notas" maxlength="4000" rows="5">${escapeHtml(lead.notas || "")}</textarea></label>` : ""}
@@ -1773,6 +1782,13 @@ dialogContent.addEventListener("submit", async event => {
     payload.tags = String(data.get("tags") || "").split(",").map(item => item.trim()).filter(Boolean);
     payload.documento = data.get("documento") || null;
   }
+  // Depois de salvar, o formulário é limpo para um novo registro. Um campo vazio
+  // por causa dessa limpeza não é uma ordem de apagar o que já está gravado.
+  if (form.dataset.limpo) {
+    for (const campo of ["proxima_acao_em", "notas", "tags"]) {
+      if (!String(data.get(campo) || "").trim()) delete payload[campo];
+    }
+  }
   saveMessage.textContent = "Salvando…";
   const response = await fetch(`/v1/admin/leads/${form.dataset.leadId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
   if (!response.ok) {
@@ -1783,6 +1799,7 @@ dialogContent.addEventListener("submit", async event => {
   form.elements.proxima_acao_em.value = "";
   if (form.elements.tags) form.elements.tags.value = "";
   if (form.elements.notas) form.elements.notas.value = "";
+  form.dataset.limpo = "1";
   saveMessage.textContent = "Atendimento salvo. Formulário pronto para um novo registro.";
   await Promise.all([
     loadLeadContacts(Number(form.dataset.leadId)),

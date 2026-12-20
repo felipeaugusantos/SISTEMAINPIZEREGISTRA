@@ -797,6 +797,17 @@ async def _bloqueio_primeiro_contato(session: AsyncSession, prospect: Prospect) 
         return "Esta empresa já é lead ou cliente no CRM."
     if await _esta_suprimido(session, prospect.organizacao_id, prospect.cnpj, (prospect.email or "").lower()):
         return "Este CNPJ/e-mail está na lista de supressão (opt-out)."
+    # Os vínculos gravados no prospect não bastam: o lead casado na entrada não é guardado, e o lead ou
+    # cliente pode ter sido criado depois. Confere o CRM de agora.
+    lead_id, empresa_crm_id = await _correspondencia_crm(
+        session,
+        prospect.organizacao_id,
+        prospect.cnpj,
+        _digitos(prospect.telefone),
+        (prospect.email or "").lower(),
+    )
+    if lead_id or empresa_crm_id:
+        return "Esta empresa já é lead ou cliente no CRM."
     return None
 
 

@@ -1843,7 +1843,7 @@ def test_primeiro_contato_por_email_envia_com_aviso_de_saida_e_registra(monkeypa
         enviados.append((destinatario, assunto, corpo))
 
     monkeypatch.setattr("app.api.prospeccao.enviar_email_prospeccao_lead", _enviar)
-    session = _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=None))
+    session = _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=None), FakeResult(scalar=None))
 
     resposta = TestClient(app).post("/v1/admin/prospects/5/primeiro-contato", json=CONTATO_EMAIL, headers=CSRF)
 
@@ -1854,7 +1854,7 @@ def test_primeiro_contato_por_email_envia_com_aviso_de_saida_e_registra(monkeypa
 
 
 def test_primeiro_contato_por_whatsapp_devolve_link_sem_enviar() -> None:
-    _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=None), FakeResult(scalar=None))
+    _sessao_admin(FakeResult(scalar=_prospect()), *[FakeResult(scalar=None) for _ in range(3)])
 
     resposta = TestClient(app).post(
         "/v1/admin/prospects/5/primeiro-contato",
@@ -1885,3 +1885,13 @@ def test_primeiro_contato_bloqueia_prospect_descartado() -> None:
     resposta = TestClient(app).post("/v1/admin/prospects/5/primeiro-contato", json=CONTATO_EMAIL, headers=CSRF)
 
     assert resposta.status_code == 422
+
+
+def test_primeiro_contato_bloqueia_lead_criado_depois_do_prospect() -> None:
+    # prospect sem lead_id gravado, mas o CRM de agora tem um lead com o mesmo e-mail/telefone
+    _sessao_admin(FakeResult(scalar=_prospect()), FakeResult(scalar=None), FakeResult(scalar=42))
+
+    resposta = TestClient(app).post("/v1/admin/prospects/5/primeiro-contato", json=CONTATO_EMAIL, headers=CSRF)
+
+    assert resposta.status_code == 422
+    assert "CRM" in resposta.json()["detail"]

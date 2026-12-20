@@ -493,18 +493,6 @@ async function abrirDetalhe(id) {
 // --- Primeiro contato: um prospect por vez, texto revisado antes de sair ---
 let contatoAtual = null;
 
-// Mesma regra do servidor: a mensagem nunca sai sem o jeito de recusar novos contatos.
-function comAvisoDeSaida(texto) {
-  return texto.includes("SAIR") ? texto.trim() : `${texto.trim()}\n\nSe não quiser receber novos contatos, é só responder SAIR.`;
-}
-
-function atualizarLinkWhatsapp() {
-  const link = document.querySelector("#contato-whatsapp");
-  const disponivel = Boolean(contatoAtual?.whatsapp);
-  link.hidden = !disponivel;
-  if (disponivel) link.href = `https://wa.me/${contatoAtual.whatsapp}?text=${encodeURIComponent(comAvisoDeSaida(document.querySelector("#contato-form").elements.mensagem.value))}`;
-}
-
 async function abrirContato(id) {
   const dados = await api(`/v1/admin/prospects/${id}/primeiro-contato`);
   if (dados.bloqueio) { showMessage(dados.bloqueio, "error"); return; }
@@ -518,29 +506,39 @@ async function abrirContato(id) {
   const enviar = document.querySelector("#contato-email");
   enviar.hidden = !dados.email || !dados.email_habilitado;
   enviar.textContent = `Enviar e-mail para ${dados.email || ""}`;
-  atualizarLinkWhatsapp();
+  document.querySelector("#contato-whatsapp").hidden = !dados.whatsapp;
   document.querySelector("#contato-dialog").showModal();
 }
 
 async function registrarContato(canal) {
   const form = document.querySelector("#contato-form");
-  await api(`/v1/admin/prospects/${contatoAtual.id}/primeiro-contato`, {
+  const resposta = await api(`/v1/admin/prospects/${contatoAtual.id}/primeiro-contato`, {
     method: "POST",
     body: JSON.stringify({ canal, assunto: form.elements.assunto.value, mensagem: form.elements.mensagem.value }),
   });
   document.querySelector("#contato-dialog").close();
+  return resposta;
 }
 
-document.querySelector("#contato-form").elements.mensagem.addEventListener("input", atualizarLinkWhatsapp);
 for (const id of ["close-contato", "cancel-contato"]) {
   document.getElementById(id).addEventListener("click", () => document.querySelector("#contato-dialog").close());
 }
-// O link abre o WhatsApp pelo próprio clique (sem bloqueio de pop-up); o registro vai em seguida.
-document.querySelector("#contato-whatsapp").addEventListener("click", async () => {
+// A aba é aberta em branco no próprio clique (sem bloqueio de pop-up) e só recebe o WhatsApp
+// depois que o servidor autoriza e registra o contato.
+document.querySelector("#contato-whatsapp").addEventListener("click", async event => {
+  const botao = event.currentTarget;
+  const aba = window.open("", "_blank");
+  if (!aba) { showMessage("O navegador bloqueou a nova aba. Libere pop-ups e tente de novo.", "error"); return; }
+  aba.opener = null;
+  botao.disabled = true;
   try {
-    await registrarContato("whatsapp");
+    const { link } = await registrarContato("whatsapp");
+    aba.location.replace(link);
     showMessage("WhatsApp aberto e contato registrado. Confira se a mensagem foi enviada.");
-  } catch (error) { showMessage(error.message, "error"); }
+  } catch (error) {
+    aba.close();
+    document.querySelector("#contato-historico").textContent = error.message;
+  } finally { botao.disabled = false; }
 });
 document.querySelector("#contato-email").addEventListener("click", async event => {
   const botao = event.currentTarget;

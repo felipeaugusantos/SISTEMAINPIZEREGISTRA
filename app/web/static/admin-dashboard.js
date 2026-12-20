@@ -71,6 +71,10 @@ async function loadOverview() {
   document.querySelector("#overview-leads").textContent = `${formatNumber(data.leads_total)} leads cadastrados`;
   document.querySelector("#overview-risks").textContent = formatNumber(data.riscos_calculados);
   document.querySelector("#overview-high-risks").textContent = `${formatNumber(data.riscos_elevados)} casos elevados`;
+  renderTrend("#trend-searches", "Pesquisas", data.pesquisas_30d, data.pesquisas_30d_anteriores);
+  renderTrend("#trend-leads", "Leads", data.leads_30d, data.leads_30d_anteriores);
+  renderTrend("#trend-risks", "Riscos calculados", data.riscos_30d, data.riscos_30d_anteriores);
+  renderTrend("#trend-high-risks", "Casos elevados", data.riscos_elevados_30d, data.riscos_elevados_30d_anteriores);
   document.querySelector("#overview-rpi").textContent = data.ultima_rpi ? `RPI ${data.ultima_rpi}` : "Sem importação";
   document.querySelector("#overview-high-renown").textContent = formatNumber(data.alto_renome_vigentes);
   document.querySelector("#priority-leads").textContent = formatNumber(data.leads_novos);
@@ -80,6 +84,30 @@ async function loadOverview() {
   document.querySelector("#overview-model").textContent = "Motor determinístico e aprendizado supervisionado ativos";
   overviewMessage.textContent = "";
   overviewMessage.classList.remove("loading");
+}
+
+// Tendência: fluxo dos últimos 30 dias contra os 30 anteriores.
+function renderTrend(selector, rotulo, atual, anterior) {
+  const el = document.querySelector(selector);
+  if (!el) return;
+  atual = Number(atual) || 0;
+  anterior = Number(anterior) || 0;
+  el.classList.remove("up", "down", "flat");
+  if (!atual && !anterior) { el.hidden = true; return; }
+  let texto;
+  if (!anterior) {
+    texto = `▲ ${formatNumber(atual)} nos últimos 30 dias`;
+    el.classList.add("up");
+  } else {
+    const pct = Math.round(((atual - anterior) / anterior) * 100);
+    const sentido = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+    el.classList.add(sentido);
+    texto = pct === 0 ? "● estável vs. 30 dias anteriores"
+      : `${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs. 30 dias anteriores`;
+  }
+  el.textContent = texto;
+  el.setAttribute("aria-label", `${rotulo}: ${formatNumber(atual)} nos últimos 30 dias, ${formatNumber(anterior)} nos 30 dias anteriores`);
+  el.hidden = false;
 }
 
 function formatCurrency(value) {

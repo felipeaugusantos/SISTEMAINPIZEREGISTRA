@@ -47,3 +47,11 @@
 [data-admin-section="overview"] .rpi-summary { margin: 0 0 12px; color: var(--zr-text2); font-size: .9rem; }
 [data-admin-section="overview"] .rpi-details > summary { cursor: pointer; width: fit-content; margin-bottom: 14px; color: var(--zr-green-dark); font-weight: 600; font-size: .85rem; }
 [data-admin-section="overview"] .rpi-details > summary:focus-visible { outline: 2px solid var(--zr-green); outline-offset: 3px; border-radius: 4px; }
+
+/* Tendência dos indicadores: verde = melhora, vermelho = piora (invertido em "casos elevados"). */
+[data-admin-section="overview"] .trend { display: block; margin-top: 4px; font-style: normal; font-size: .74rem; font-weight: 600; color: var(--zr-text2); }
+[data-admin-section="overview"] .trend[hidden] { display: none; }
+[data-admin-section="overview"] .trend.up { color: var(--zr-green-dark); }
+[data-admin-section="overview"] .trend.down { color: #b42318; }
+[data-admin-section="overview"] .trend.trend-bad-up.up { color: #b42318; }
+[data-admin-section="overview"] .trend.trend-bad-up.down { color: var(--zr-green-dark); }

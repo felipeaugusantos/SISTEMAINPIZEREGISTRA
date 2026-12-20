@@ -2,14 +2,16 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.api.leads import LOTE_IDS, _entradas_na_fase
 from app.api.meu_dia import _classificar
 from app.auth import obter_usuario_atual
 from app.database import get_session
 from app.main import app
 from app.models import Lead, LembreteCRM, StatusLead
-from tests.conftest import FakeResult, auth_override, sessao_override, usuario_teste
+from tests.conftest import FakeResult, FakeSession, auth_override, sessao_override, usuario_teste
 
 AGORA = datetime(2026, 12, 21, 12, tzinfo=UTC)
 FIM = AGORA + timedelta(hours=14)
@@ -62,3 +64,15 @@ def test_pagina_e_menu() -> None:
     cliente = TestClient(app)
     assert "admin-meu-dia.js?v=" in cliente.get("/admin/meu-dia").text
     assert 'href: "/admin/meu-dia"' in cliente.get("/static/admin-shell.js").text
+
+
+@pytest.mark.asyncio
+async def test_historico_de_fase_e_consultado_em_lotes() -> None:
+    leads = [_lead(id=numero) for numero in range(1, LOTE_IDS * 2 + 2)]
+    ultimo = leads[-1].id
+    session = FakeSession([FakeResult(), FakeResult(), FakeResult(itens=[(ultimo, AGORA)])])
+
+    entradas = await _entradas_na_fase(session, 1, leads)
+
+    assert len(session.executados) == 3
+    assert entradas == {ultimo: AGORA}

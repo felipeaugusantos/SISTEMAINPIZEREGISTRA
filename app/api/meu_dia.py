@@ -111,7 +111,8 @@ async def meu_dia(
     # Além das abertas do escopo, entram os leads citados por um lembrete (inclusive já ganhos).
     condicao = do_escopo[0] if len(do_escopo) == 1 else do_escopo[0] & do_escopo[1]
     if por_lead:
-        condicao = or_(condicao, Lead.id.in_(list(por_lead)))
+        # Subconsulta, e não a lista de ids: ela cresce com a fila e estouraria o limite de parâmetros.
+        condicao = or_(condicao, Lead.id.in_(select(LembreteCRM.lead_id).where(*filtro_lembrete)))
     leads = list(
         (
             await session.execute(

@@ -192,6 +192,7 @@ SLA_HORAS_POR_ETAPA: dict[str, int] = {
 }
 KANBAN_ORDEM = tuple(KANBAN_ETAPAS)
 LIMITE_KANBAN = 500
+LOTE_IDS = 5000
 DataLead = Annotated[datetime | None, Query()]
 OrigemLead = Annotated[str | None, Query(max_length=30)]
 ResponsavelLead = Annotated[int | None, Query(ge=1)]
@@ -1137,18 +1138,21 @@ def _kanban_etapa(lead: Lead) -> str:
 
 async def _entradas_na_fase(session: AsyncSession, organizacao_id: int, leads: list[Lead]) -> dict[int, datetime]:
     """Quando cada lead entrou na fase em que está (pelo histórico de fases)."""
-    if not leads:
-        return {}
-    linhas = await session.execute(
-        select(HistoricoFaseLead.lead_id, func.max(HistoricoFaseLead.entrou_em))
-        .join(Lead, (Lead.id == HistoricoFaseLead.lead_id) & (Lead.fase == HistoricoFaseLead.fase))
-        .where(
-            HistoricoFaseLead.organizacao_id == organizacao_id,
-            HistoricoFaseLead.lead_id.in_([lead.id for lead in leads]),
+    entradas: dict[int, datetime] = {}
+    ids = [lead.id for lead in leads]
+    # Em lotes: cada id é um parâmetro, e o asyncpg aceita no máximo 32.767 por consulta.
+    for inicio in range(0, len(ids), LOTE_IDS):
+        linhas = await session.execute(
+            select(HistoricoFaseLead.lead_id, func.max(HistoricoFaseLead.entrou_em))
+            .join(Lead, (Lead.id == HistoricoFaseLead.lead_id) & (Lead.fase == HistoricoFaseLead.fase))
+            .where(
+                HistoricoFaseLead.organizacao_id == organizacao_id,
+                HistoricoFaseLead.lead_id.in_(ids[inicio : inicio + LOTE_IDS]),
+            )
+            .group_by(HistoricoFaseLead.lead_id)
         )
-        .group_by(HistoricoFaseLead.lead_id)
-    )
-    return dict(linhas.all())
+        entradas.update(linhas.all())
+    return entradas
 
 
 def _entrou_na_etapa_em(lead: Lead, entradas_na_fase: dict[int, datetime]) -> datetime:

@@ -888,6 +888,8 @@ class EnvioCadenciaEmail(Base):
 class Lead(Base):
     __tablename__ = "leads"
     __table_args__ = (
+        # Tendência de 30 dias da Visão geral filtra por organização e período.
+        Index("ix_leads_organizacao_criado_em", "organizacao_id", "criado_em"),
         # LGPD: garante que a versão de termo que o lead consentiu existe
         # de verdade como política publicada daquela organização -- nunca
         # um número de versão inventado ou de outra organização.

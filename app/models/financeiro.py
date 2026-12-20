@@ -40,7 +40,7 @@ class CategoriaFinanceira(Base):
     nome: Mapped[str] = mapped_column(String(120), index=True)
     tipo: Mapped[str] = mapped_column(String(12), default="ambos", index=True)
     # Pedido do usuário (22/09/2026): subcategoria -- None é categoria raiz.
-    # Profundidade limitada a 1 nível, validado em app/api/financeiro.py.
+    # Profundidade limitada a 1 nível, validado em app/api/financeiro/cadastros.py.
     categoria_pai_id: Mapped[int | None] = mapped_column(
         ForeignKey("categorias_financeiras.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -381,7 +381,7 @@ class ComissaoFinanceira(Base):
     """Achado FASE7-7 da auditoria (04/09/2026): comissão de operador sobre
     receita -- gerada automaticamente quando uma parcela de um lançamento
     "receber" vinculado a um Lead com responsável comissionado é baixada
-    (ver app/api/financeiro.py::_gerar_comissao_se_aplicavel). Uma linha por
+    (ver app/api/financeiro/baixas.py::_gerar_comissao_se_aplicavel). Uma linha por
     parcela baixada, nunca duplicada (unique em parcela_id)."""
 
     __tablename__ = "comissoes_financeiras"

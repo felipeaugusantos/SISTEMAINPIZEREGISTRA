@@ -890,7 +890,7 @@ async def criar_contratacao_automatica_proposta(session: AsyncSession, proposta:
     também por constraint de unicidade em ``contratacoes_servicos.proposta_id``.
     A condição de pagamento é texto livre, não estruturado -- gera uma parcela
     à vista por componente; o operador pode reparcelar manualmente em
-    ``app/api/financeiro.py`` quando a condição combinada exigir isso.
+    ``app/api/financeiro/`` quando a condição combinada exigir isso.
     """
     total = (proposta.honorarios or 0) + (proposta.taxa_gru or 0)
     pendencia_classificacao: str | None = None

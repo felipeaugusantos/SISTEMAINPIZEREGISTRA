@@ -271,7 +271,7 @@ def _documento_portal_pronto_para_assinar(documento: DocumentoLead) -> bool:
 def _serializar_parcela_portal(parcela: ParcelaFinanceira, descricoes_lancamento: dict[int, str]) -> dict:
     """Serializa uma parcela pro /v1/portal/resumo. Achado P1 da revisão da
     Fase 13.5 (Codex): a coluna persistida fica "aberta" mesmo depois de
-    vencida -- igual ao financeiro (app/api/financeiro.py::_serializar), o
+    vencida -- igual ao financeiro (app/api/financeiro/comum.py::_serializar), o
     "atrasada" é derivado comparando o vencimento com hoje, não lido do
     banco. Achado P2: sem a descrição do lançamento associado, o cliente
     não conseguia saber a qual proposta/cobrança cada parcela pertencia."""

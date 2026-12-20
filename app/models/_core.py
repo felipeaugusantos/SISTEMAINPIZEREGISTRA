@@ -357,7 +357,7 @@ class UsuarioOperacoes(Base):
     # Achado FASE7-7 da auditoria (04/09/2026): taxa de comissão do operador
     # sobre receita de leads sob sua responsabilidade -- nulo = sem
     # comissionamento (padrão atual, retrocompatível). Ver
-    # app/api/financeiro.py::_gerar_comissao_se_aplicavel.
+    # app/api/financeiro/baixas.py::_gerar_comissao_se_aplicavel.
     percentual_comissao: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(

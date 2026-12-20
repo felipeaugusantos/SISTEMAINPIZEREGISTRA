@@ -33,8 +33,8 @@ Escopo: código e documentação do checkout local; sem acesso ou confirmação 
 
 ### Referências no checkout
 
-- Baixa, estorno e cancelamento: `app/api/financeiro.py` (funções `baixar`, `estornar`, `cancelar`).
-- Listagem e DRE: `app/api/financeiro.py` (funções `listar`, `obter_dre`, `obter_lucratividade_clientes`).
+- Baixa, estorno e cancelamento: `app/api/financeiro/baixas.py` (funções `baixar`, `estornar`, `cancelar`).
+- Listagem e DRE: `app/api/financeiro/` (`lancamentos.py::listar`, `contabil.py::obter_dre`, `analises.py::obter_lucratividade_clientes`).
 - OFX e conciliação: `app/api/conciliacao.py`.
 - Modelo de transação, parcela e webhook: `app/models/financeiro.py`.
 - Webhook de pagamento: `app/api/pagamentos.py`.

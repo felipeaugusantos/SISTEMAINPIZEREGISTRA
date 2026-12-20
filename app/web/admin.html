@@ -8,10 +8,10 @@
     <link rel="stylesheet" href="/static/styles.css?v=73" />
     <link rel="stylesheet" href="/static/admin-funil.css?v=5" />
     <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
-  <link rel="stylesheet" href="/static/admin-painel-zr.css?v=3" />
-    <script src="/static/admin-shell.js?v=62" defer></script>
+  <link rel="stylesheet" href="/static/admin-painel-zr.css?v=7" />
+    <script src="/static/admin-shell.js?v=63" defer></script>
     <link rel="stylesheet" href="/static/admin-pagination.css?v=1"><script src="/static/admin-pagination.js?v=1" defer></script>
-  <script src="/static/admin-dashboard.js?v=25" defer></script>
+  <script src="/static/admin-dashboard.js?v=29" defer></script>
     <script src="/static/admin-funil.js?v=6" defer></script>
   </head>
   <body class="admin-body" data-admin-section="overview">
@@ -38,136 +38,6 @@
           <div class="admin-system-state">
             <span class="system-live"><i aria-hidden="true"></i> Sistema operacional</span>
             <small id="overview-model">Carregando configurações…</small>
-          </div>
-        </div>
-      </section>
-
-      <section class="overview-section overview-module-section">
-        <header>
-          <div><p class="eyebrow">Módulos</p><h2>Áreas do painel</h2></div>
-        </header>
-        <div class="overview-module-grid">
-          <a href="/admin/pesquisas"><span>AN</span><h3>Leads, pesquisas e análises</h3><p>Validação técnica, risco determinístico, indicador histórico, parecer e relatório em uma única central por marca.</p></a>
-          <a href="/admin/crm"><span>CR</span><h3>CRM</h3><p>Histórico de ligações, mensagens, reuniões e e-mails registrados pela equipe.</p></a>
-          <a href="/admin/producao"><span>PR</span><h3>Produção e auditoria</h3><p>Telemetria, versionamento, divergências e segurança administrativa.</p></a>
-          <a href="/admin/confiabilidade"><span>CF</span><h3>Confiabilidade e LGPD</h3><p>Retenção, segurança, privacidade, filas e controles operacionais.</p></a>
-          <a href="/admin/usuarios"><span>UA</span><h3>Usuários e acessos</h3><p>Perfis, permissões, sessões, MFA e rastreabilidade administrativa.</p></a>
-          <a href="/admin/financeiro"><span>FI</span><h3>Financeiro</h3><p>Contas a pagar e receber, vencimentos, baixas e auditoria de ajustes.</p></a>
-        </div>
-      </section>
-
-      <div id="overview-message" class="status-message loading" role="status">Atualizando indicadores…</div>
-
-      <section class="overview-primary-metrics" aria-label="Indicadores principais">
-        <article>
-          <span>Pesquisas realizadas</span>
-          <strong id="overview-searches">—</strong>
-          <small id="overview-leads">— leads cadastrados</small>
-        </article>
-        <article>
-          <span>Riscos calculados</span>
-          <strong id="overview-risks">—</strong>
-          <small id="overview-high-risks">— casos elevados</small>
-        </article>
-        <article>
-          <span>Última publicação</span>
-          <strong id="overview-rpi">—</strong>
-          <small>Revista da Propriedade Industrial</small>
-        </article>
-        <article>
-          <span>Alto renome vigente</span>
-          <strong id="overview-high-renown">—</strong>
-          <small>Registros sincronizados</small>
-        </article>
-      </section>
-
-      <section id="exec-panel" class="overview-section" hidden>
-        <header>
-          <div><p class="eyebrow">Resumo executivo</p><h2>Panorama das rotinas</h2></div>
-          <span>Consolidado por módulo</span>
-        </header>
-        <div id="exec-grid" class="exec-grid"></div>
-      </section>
-
-      <section id="flow-indicators" class="overview-section" hidden>
-        <header>
-          <div><p class="eyebrow">Jornada da contratação</p><h2>Conversão entre áreas</h2></div>
-          <label class="flow-period">Período
-            <select id="flow-period">
-              <option value="30">30 dias</option>
-              <option value="90" selected>90 dias</option>
-              <option value="180">180 dias</option>
-              <option value="365">12 meses</option>
-            </select>
-          </label>
-        </header>
-        <div id="flow-message" class="status-message loading" role="status">Calculando indicadores…</div>
-        <div id="flow-stages" class="flow-stages" aria-label="Etapas da contratação"></div>
-        <div class="flow-detail-grid">
-          <article><p class="eyebrow">Conversão</p><div id="flow-rates" class="flow-list"></div></article>
-          <article><p class="eyebrow">Tempo médio</p><div id="flow-times" class="flow-list"></div></article>
-          <article><p class="eyebrow">Gargalos da coorte</p><div id="flow-bottlenecks" class="flow-list"></div></article>
-        </div>
-      </section>
-
-      <section class="overview-section rpi-monitor" id="rpi-monitor">
-        <header>
-          <div><p class="eyebrow">Dados oficiais</p><h2>Atualização da RPI</h2></div>
-          <div class="rpi-monitor-actions">
-            <span id="rpi-status-badge" class="rpi-status-badge cinza">Carregando</span>
-            <button id="rpi-sync-now" class="secondary-button" type="button">Verificar agora</button>
-          </div>
-        </header>
-
-        <div id="rpi-action-message" class="status-message" role="status"></div>
-
-        <div class="rpi-metric-grid">
-          <article><span>Última oficial</span><strong id="rpi-official">—</strong><small>Portal do INPI</small></article>
-          <article><span>Última importada</span><strong id="rpi-local">—</strong><small id="rpi-delay">—</small></article>
-          <article><span>Próxima verificação</span><strong id="rpi-next">—</strong><small id="rpi-last-check">—</small></article>
-          <article><span>Falhas consecutivas</span><strong id="rpi-failures">—</strong><small>Reinicia automaticamente</small></article>
-        </div>
-
-        <div class="rpi-health" aria-label="Saúde dos componentes">
-          <span id="rpi-health-api">API</span>
-          <span id="rpi-health-db">PostgreSQL</span>
-          <span id="rpi-health-sync">Sincronizador</span>
-          <small id="rpi-heartbeat">Heartbeat ainda não recebido</small>
-        </div>
-
-        <article id="rpi-current" class="rpi-current" hidden>
-          <div class="rpi-current-heading">
-            <div><span>Execução atual</span><strong id="rpi-current-title">—</strong></div>
-            <b id="rpi-current-progress">0%</b>
-          </div>
-          <div class="rpi-progress" aria-label="Progresso da sincronização"><i id="rpi-progress-bar"></i></div>
-          <p id="rpi-current-message">Preparando atualização…</p>
-          <div class="rpi-count-grid">
-            <span><b id="rpi-count-editions">0</b> edições</span>
-            <span><b id="rpi-count-records">0</b> publicações</span>
-            <span><b id="rpi-count-holders">0</b> titulares</span>
-            <span><b id="rpi-count-classes">0</b> classes</span>
-            <span><b id="rpi-count-movements">0</b> movimentações</span>
-          </div>
-        </article>
-
-        <div id="rpi-error" class="rpi-error" hidden></div>
-
-        <div id="rpi-recent-executions" hidden>
-          <div class="rpi-history-heading">
-            <div><p class="eyebrow">Histórico</p><h3>Execuções recentes</h3></div>
-            <small>Visível para os perfis Administrador e Tech</small>
-          </div>
-          <div class="rpi-history-table-wrap">
-            <table class="rpi-history-table">
-              <thead><tr><th>Execução</th><th>Origem</th><th>Intervalo</th><th>Resultado</th><th>Volume</th><th>Duração</th><th></th></tr></thead>
-              <tbody id="rpi-history"><tr><td colspan="7">Carregando histórico…</td></tr></tbody>
-            </table>
-          </div>
-          <div id="rpi-history-pager" class="rpi-history-pager" hidden>
-            <button type="button" class="secondary-button" id="rpi-history-prev">Anterior</button>
-            <span id="rpi-history-info">—</span>
-            <button type="button" class="secondary-button" id="rpi-history-next">Próxima</button>
           </div>
         </div>
       </section>
@@ -201,7 +71,146 @@
         </div>
       </section>
 
-      <section class="overview-section" id="overview-funil">
+      <section class="overview-section overview-module-section">
+        <header>
+          <div><p class="eyebrow">Módulos</p><h2>Áreas do painel</h2></div>
+        </header>
+        <nav class="overview-module-grid" aria-label="Atalhos para as áreas do painel">
+          <a href="/admin/pesquisas" title="Validação técnica, risco determinístico, indicador histórico, parecer e relatório em uma única central por marca."><span>AN</span><h3>Leads, pesquisas e análises</h3></a>
+          <a href="/admin/crm" title="Histórico de ligações, mensagens, reuniões e e-mails registrados pela equipe."><span>CR</span><h3>CRM</h3></a>
+          <a href="/admin/producao" title="Telemetria, versionamento, divergências e segurança administrativa."><span>PR</span><h3>Produção e auditoria</h3></a>
+          <a href="/admin/confiabilidade" title="Retenção, segurança, privacidade, filas e controles operacionais."><span>CF</span><h3>Confiabilidade e LGPD</h3></a>
+          <a href="/admin/usuarios" title="Perfis, permissões, sessões, MFA e rastreabilidade administrativa."><span>UA</span><h3>Usuários e acessos</h3></a>
+          <a href="/admin/financeiro" title="Contas a pagar e receber, vencimentos, baixas e auditoria de ajustes."><span>FI</span><h3>Financeiro</h3></a>
+        </nav>
+      </section>
+
+      <div id="overview-message" class="status-message loading" role="status">Atualizando indicadores…</div>
+
+      <section class="overview-primary-metrics" aria-label="Indicadores principais">
+        <article>
+          <span>Pesquisas realizadas</span>
+          <strong id="overview-searches">—</strong>
+          <small id="overview-leads">— leads cadastrados</small>
+          <em id="trend-searches" class="trend" hidden></em>
+          <em id="trend-leads" class="trend" hidden></em>
+        </article>
+        <article>
+          <span>Riscos calculados</span>
+          <strong id="overview-risks">—</strong>
+          <small id="overview-high-risks">— casos elevados</small>
+          <em id="trend-risks" class="trend" hidden></em>
+          <em id="trend-high-risks" class="trend trend-bad-up" hidden></em>
+        </article>
+        <article>
+          <span>Última publicação</span>
+          <strong id="overview-rpi">—</strong>
+          <small>Revista da Propriedade Industrial</small>
+        </article>
+        <article>
+          <span>Alto renome vigente</span>
+          <strong id="overview-high-renown">—</strong>
+          <small>Registros sincronizados</small>
+        </article>
+      </section>
+
+      <section id="exec-panel" class="overview-section" data-collapsible="exec" hidden>
+        <header>
+          <div><p class="eyebrow">Resumo executivo</p><h2>Panorama das rotinas</h2></div>
+          <span>Consolidado por módulo</span>
+        </header>
+        <div id="exec-grid" class="exec-grid"></div>
+      </section>
+
+      <section id="flow-indicators" class="overview-section" data-collapsible="fluxo" data-collapsed-default hidden>
+        <header>
+          <div><p class="eyebrow">Jornada da contratação</p><h2>Conversão entre áreas</h2></div>
+          <label class="flow-period">Período
+            <select id="flow-period">
+              <option value="30">30 dias</option>
+              <option value="90" selected>90 dias</option>
+              <option value="180">180 dias</option>
+              <option value="365">12 meses</option>
+            </select>
+          </label>
+        </header>
+        <div id="flow-message" class="status-message loading" role="status">Calculando indicadores…</div>
+        <div id="flow-stages" class="flow-stages" aria-label="Etapas da contratação"></div>
+        <div class="flow-detail-grid">
+          <article><p class="eyebrow">Conversão</p><div id="flow-rates" class="flow-list"></div></article>
+          <article><p class="eyebrow">Tempo médio</p><div id="flow-times" class="flow-list"></div></article>
+          <article><p class="eyebrow">Gargalos da coorte</p><div id="flow-bottlenecks" class="flow-list"></div></article>
+        </div>
+      </section>
+
+      <section class="overview-section rpi-monitor" id="rpi-monitor">
+        <header>
+          <div><p class="eyebrow">Dados oficiais</p><h2>Atualização da RPI</h2></div>
+          <div class="rpi-monitor-actions">
+            <span id="rpi-status-badge" class="rpi-status-badge cinza">Carregando</span>
+            <button id="rpi-sync-now" class="secondary-button" type="button">Verificar agora</button>
+          </div>
+        </header>
+
+        <p id="rpi-summary" class="rpi-summary">Carregando status da RPI…</p>
+        <div id="rpi-action-message" class="status-message" role="status"></div>
+
+        <article id="rpi-current" class="rpi-current" hidden>
+          <div class="rpi-current-heading">
+            <div><span>Execução atual</span><strong id="rpi-current-title">—</strong></div>
+            <b id="rpi-current-progress">0%</b>
+          </div>
+          <div class="rpi-progress" aria-label="Progresso da sincronização"><i id="rpi-progress-bar"></i></div>
+          <p id="rpi-current-message">Preparando atualização…</p>
+          <div class="rpi-count-grid">
+            <span><b id="rpi-count-editions">0</b> edições</span>
+            <span><b id="rpi-count-records">0</b> publicações</span>
+            <span><b id="rpi-count-holders">0</b> titulares</span>
+            <span><b id="rpi-count-classes">0</b> classes</span>
+            <span><b id="rpi-count-movements">0</b> movimentações</span>
+          </div>
+        </article>
+
+        <div id="rpi-error" class="rpi-error" hidden></div>
+
+        <details id="rpi-details" class="rpi-details">
+          <summary>Ver detalhes e histórico</summary>
+          <div class="rpi-metric-grid">
+            <article><span>Última oficial</span><strong id="rpi-official">—</strong><small>Portal do INPI</small></article>
+            <article><span>Última importada</span><strong id="rpi-local">—</strong><small id="rpi-delay">—</small></article>
+            <article><span>Próxima verificação</span><strong id="rpi-next">—</strong><small id="rpi-last-check">—</small></article>
+            <article><span>Falhas consecutivas</span><strong id="rpi-failures">—</strong><small>Reinicia automaticamente</small></article>
+          </div>
+
+          <div class="rpi-health" aria-label="Saúde dos componentes">
+            <span id="rpi-health-api">API</span>
+            <span id="rpi-health-db">PostgreSQL</span>
+            <span id="rpi-health-sync">Sincronizador</span>
+            <small id="rpi-heartbeat">Heartbeat ainda não recebido</small>
+          </div>
+
+          <div id="rpi-recent-executions" hidden>
+            <div class="rpi-history-heading">
+              <div><p class="eyebrow">Histórico</p><h3>Execuções recentes</h3></div>
+              <small>Visível para os perfis Administrador e Tech</small>
+            </div>
+            <div class="rpi-history-table-wrap">
+              <table class="rpi-history-table">
+                <thead><tr><th>Execução</th><th>Origem</th><th>Intervalo</th><th>Resultado</th><th>Volume</th><th>Duração</th><th></th></tr></thead>
+                <tbody id="rpi-history"><tr><td colspan="7">Carregando histórico…</td></tr></tbody>
+              </table>
+            </div>
+            <div id="rpi-history-pager" class="rpi-history-pager" hidden>
+              <button type="button" class="secondary-button" id="rpi-history-prev">Anterior</button>
+              <span id="rpi-history-info">—</span>
+              <button type="button" class="secondary-button" id="rpi-history-next">Próxima</button>
+            </div>
+          </div>
+        </details>
+      </section>
+
+
+      <section class="overview-section" id="overview-funil" data-collapsible="funil" data-collapsed-default>
         <header>
           <div><p class="eyebrow">Comercial</p><h2>Funil e produtividade</h2></div>
           <span>Conversão e desempenho</span>

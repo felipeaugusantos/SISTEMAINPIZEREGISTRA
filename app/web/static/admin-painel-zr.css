@@ -35,3 +35,30 @@
 [data-admin-section="overview"] .overview-module-grid a { background: #fff; border-color: var(--zr-line); }
 [data-admin-section="overview"] .overview-module-grid a:hover { background: var(--zr-mint); }
 [data-admin-section="overview"] .overview-module-grid span { color: var(--zr-green); }
+
+/* Atalhos de módulos compactos: o detalhe fica no tooltip; o menu lateral já cobre a navegação. */
+[data-admin-section="overview"] .overview-module-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: transparent; overflow: visible; }
+[data-admin-section="overview"] .overview-module-grid a,
+[data-admin-section="overview"] .overview-module-grid a:nth-child(n) { display: inline-flex; align-items: center; gap: 10px; min-height: 0; padding: 8px 14px; border: 1px solid var(--zr-line); border-radius: 999px; }
+[data-admin-section="overview"] .overview-module-grid h3 { margin: 0; font-size: .82rem; color: var(--zr-forest); }
+[data-admin-section="overview"] .overview-module-grid span { font-family: inherit; font-size: .7rem; font-weight: 700; letter-spacing: .06em; }
+
+/* Monitor da RPI: faixa de resumo + detalhes recolhidos. */
+[data-admin-section="overview"] .rpi-summary { margin: 0 0 12px; color: var(--zr-text2); font-size: .9rem; }
+[data-admin-section="overview"] .rpi-details > summary { cursor: pointer; width: fit-content; margin-bottom: 14px; color: var(--zr-green-dark); font-weight: 600; font-size: .85rem; }
+[data-admin-section="overview"] .rpi-details > summary:focus-visible { outline: 2px solid var(--zr-green); outline-offset: 3px; border-radius: 4px; }
+
+/* Tendência dos indicadores: verde = melhora, vermelho = piora (invertido em "casos elevados"). */
+[data-admin-section="overview"] .trend { display: block; margin-top: 4px; font-style: normal; font-size: .74rem; font-weight: 600; color: var(--zr-text2); }
+[data-admin-section="overview"] .trend[hidden] { display: none; }
+[data-admin-section="overview"] .trend.up { color: var(--zr-green-dark); }
+[data-admin-section="overview"] .trend.down { color: #b42318; }
+[data-admin-section="overview"] .trend.trend-bad-up.up { color: #b42318; }
+[data-admin-section="overview"] .trend.trend-bad-up.down { color: var(--zr-green-dark); }
+
+/* Seções recolhíveis: o cabeçalho permanece, o corpo some. */
+[data-admin-section="overview"] .overview-section.is-collapsed > :not(header) { display: none; }
+[data-admin-section="overview"] .overview-section.is-collapsed { gap: 0; }
+[data-admin-section="overview"] .section-toggle { flex: none; padding: 6px 12px; border: 1px solid var(--zr-line); border-radius: 999px; background: #fff; color: var(--zr-green-dark); font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; }
+[data-admin-section="overview"] .section-toggle:hover { background: var(--zr-mint); }
+[data-admin-section="overview"] .section-toggle:focus-visible { outline: 2px solid var(--zr-green); outline-offset: 2px; }

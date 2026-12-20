@@ -412,7 +412,7 @@ function createAdminShell() {
 
 const adminThemeSheet = document.createElement("link");
 adminThemeSheet.rel = "stylesheet";
-adminThemeSheet.href = "/static/admin-theme.css?v=3";
+adminThemeSheet.href = "/static/admin-theme.css?v=4";
 document.head.appendChild(adminThemeSheet);
 createAdminShell();
 

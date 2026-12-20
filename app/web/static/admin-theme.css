@@ -97,6 +97,20 @@ html.zr-admin-dark { color-scheme: dark; }
 .zr-admin-dark body[data-admin-section="overview"] :is(.priority-card:hover, .overview-module-grid a:hover) {
   background: var(--surface-elevated);
 }
+/* Visão geral: atalhos, tendências, seções recolhíveis e resumo da RPI no modo escuro. */
+.zr-admin-dark body[data-admin-section="overview"] :is(.overview-module-grid h3, .overview-module-grid span, .rpi-summary, .rpi-details > summary, .trend) {
+  color: var(--foreground);
+}
+.zr-admin-dark body[data-admin-section="overview"] .trend.up,
+.zr-admin-dark body[data-admin-section="overview"] .trend.trend-bad-up.down { color: #d9f7e6; }
+.zr-admin-dark body[data-admin-section="overview"] .trend.down,
+.zr-admin-dark body[data-admin-section="overview"] .trend.trend-bad-up.up { color: #ffdad4; }
+.zr-admin-dark body[data-admin-section="overview"] .section-toggle {
+  background: var(--card);
+  color: var(--foreground);
+  border-color: var(--line);
+}
+.zr-admin-dark body[data-admin-section="overview"] .section-toggle:hover { background: var(--surface-elevated); }
 .zr-admin-dark .admin-body .zr-avatar {
   background: var(--surface-elevated);
   color: var(--foreground);

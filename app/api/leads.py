@@ -1135,6 +1135,30 @@ def _kanban_etapa(lead: Lead) -> str:
     return lead.fase if lead.fase in KANBAN_ETAPAS else "primeiro_contato"
 
 
+async def _entradas_na_fase(session: AsyncSession, organizacao_id: int, leads: list[Lead]) -> dict[int, datetime]:
+    """Quando cada lead entrou na fase em que está (pelo histórico de fases)."""
+    if not leads:
+        return {}
+    linhas = await session.execute(
+        select(HistoricoFaseLead.lead_id, func.max(HistoricoFaseLead.entrou_em))
+        .join(Lead, (Lead.id == HistoricoFaseLead.lead_id) & (Lead.fase == HistoricoFaseLead.fase))
+        .where(
+            HistoricoFaseLead.organizacao_id == organizacao_id,
+            HistoricoFaseLead.lead_id.in_([lead.id for lead in leads]),
+        )
+        .group_by(HistoricoFaseLead.lead_id)
+    )
+    return dict(linhas.all())
+
+
+def _entrou_na_etapa_em(lead: Lead, entradas_na_fase: dict[int, datetime]) -> datetime:
+    # Não usar atualizado_em como relógio: qualquer edição zerava o SLA. Só
+    # sobra como fallback para quem avançou sem histórico registrado.
+    return entradas_na_fase.get(lead.id) or (
+        (lead.criado_em if lead.fase == "contato_inicial" else None) or lead.atualizado_em
+    )
+
+
 @router.get("/v1/admin/leads-kanban")
 async def listar_leads_kanban(session: SessionDep, usuario: LeadsOuCrmViewDep) -> dict:
     leads = (
@@ -1173,30 +1197,12 @@ async def listar_leads_kanban(session: SessionDep, usuario: LeadsOuCrmViewDep) -
             .scalars()
             .all()
         )
-    entradas_na_fase: dict[int, datetime] = {}
-    if leads:
-        entradas_na_fase = dict(
-            (
-                await session.execute(
-                    select(HistoricoFaseLead.lead_id, func.max(HistoricoFaseLead.entrou_em))
-                    .join(Lead, (Lead.id == HistoricoFaseLead.lead_id) & (Lead.fase == HistoricoFaseLead.fase))
-                    .where(
-                        HistoricoFaseLead.organizacao_id == usuario.organizacao_id,
-                        HistoricoFaseLead.lead_id.in_([lead.id for lead in leads]),
-                    )
-                    .group_by(HistoricoFaseLead.lead_id)
-                )
-            ).all()
-        )
+    entradas_na_fase = await _entradas_na_fase(session, usuario.organizacao_id, leads)
     cards = []
     for lead in leads:
         etapa = _kanban_etapa(lead)
         sla_horas = SLA_HORAS_POR_ETAPA.get(etapa)
-        # Não usar atualizado_em como relógio: qualquer edição zerava o SLA. Só
-        # sobra como fallback para quem avançou sem histórico registrado.
-        entrou_etapa_em = entradas_na_fase.get(lead.id) or (
-            (lead.criado_em if lead.fase == "contato_inicial" else None) or lead.atualizado_em
-        )
+        entrou_etapa_em = _entrou_na_etapa_em(lead, entradas_na_fase)
         atrasado = sla_horas is not None and agora - entrou_etapa_em > timedelta(hours=sla_horas)
         processo_vinculado_pendente = (
             lead.fase in FASES_EXIGEM_PROCESSO_VINCULADO and lead.id not in leads_com_processo_vinculado

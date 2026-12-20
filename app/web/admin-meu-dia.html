@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Meu dia — Zé Registra</title>
+  <link rel="stylesheet" href="/static/styles.css?v=73">
+  <link rel="stylesheet" href="/static/ze-brand.css?v=1">
+  <link rel="stylesheet" href="/static/admin-meu-dia.css?v=1">
+  <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
+  <script src="/static/admin-shell.js?v=62" defer></script>
+  <script src="/static/admin-meu-dia.js?v=1" defer></script>
+</head>
+<body class="admin-body ze-brand-theme" data-admin-section="meu-dia">
+  <main class="admin-main">
+    <section class="meu-dia-topo">
+      <div>
+        <p class="eyebrow">COMERCIAL</p>
+        <h1>Meu dia</h1>
+        <p>O que precisa de atendimento agora, do mais antigo para o mais novo.</p>
+      </div>
+      <div class="meu-dia-controles">
+        <label>Mostrar
+          <select id="meu-dia-escopo">
+            <option value="meus">Os meus</option>
+            <option value="sem_responsavel">Sem responsável</option>
+            <option value="todos">Da equipe toda</option>
+          </select>
+        </label>
+        <button id="meu-dia-atualizar" class="secondary-button" type="button">Atualizar</button>
+      </div>
+    </section>
+    <div id="meu-dia-mensagem" class="status-message" role="status" aria-live="polite" hidden></div>
+    <div id="meu-dia-fila" aria-live="polite"></div>
+  </main>
+</body>
+</html>

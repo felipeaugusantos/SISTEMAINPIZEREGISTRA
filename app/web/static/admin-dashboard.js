@@ -15,9 +15,6 @@ async function configureRecentExecutions() {
   if (!response.ok) return;
   const user = await response.json();
   document.querySelector("#rpi-recent-executions").hidden = !["tech", "administrador"].includes(user.perfil);
-  if (user.perfil !== "administrador") {
-    document.querySelector(".overview-primary-metrics").before(document.querySelector("#overview-priorities"));
-  }
 }
 
 function formatNumber(value) {

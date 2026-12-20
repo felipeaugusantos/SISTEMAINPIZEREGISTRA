@@ -35,3 +35,10 @@
 [data-admin-section="overview"] .overview-module-grid a { background: #fff; border-color: var(--zr-line); }
 [data-admin-section="overview"] .overview-module-grid a:hover { background: var(--zr-mint); }
 [data-admin-section="overview"] .overview-module-grid span { color: var(--zr-green); }
+
+/* Atalhos de módulos compactos: o detalhe fica no tooltip; o menu lateral já cobre a navegação. */
+[data-admin-section="overview"] .overview-module-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: transparent; overflow: visible; }
+[data-admin-section="overview"] .overview-module-grid a,
+[data-admin-section="overview"] .overview-module-grid a:nth-child(n) { display: inline-flex; align-items: center; gap: 10px; min-height: 0; padding: 8px 14px; border: 1px solid var(--zr-line); border-radius: 999px; }
+[data-admin-section="overview"] .overview-module-grid h3 { margin: 0; font-size: .82rem; color: var(--zr-forest); }
+[data-admin-section="overview"] .overview-module-grid span { font-family: inherit; font-size: .7rem; font-weight: 700; letter-spacing: .06em; }

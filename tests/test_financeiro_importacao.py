@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
-import app.api.financeiro as modulo_financeiro
+import app.api.financeiro.importacao as modulo_financeiro
 from app.api.financeiro import (
     CategoriaFinanceira,
     FormaPagamentoFinanceira,

@@ -399,8 +399,19 @@ def _filtros(
     inicio: date | None,
     fim: date | None,
     busca: str | None,
+    vencidas: bool = False,
 ):
     itens = [LancamentoFinanceiro.organizacao_id == usuario.organizacao_id]
+    if vencidas:
+        # Mesma regra do resumo: parcela não paga, vencida antes de hoje (fuso do Brasil),
+        # em lançamento não cancelado (inclui lançamentos "parcial").
+        itens.extend(
+            [
+                LancamentoFinanceiro.status != "cancelado",
+                ParcelaFinanceira.status != "paga",
+                ParcelaFinanceira.vencimento < hoje_brasil(),
+            ]
+        )
     if tipo:
         itens.append(LancamentoFinanceiro.tipo == tipo)
     if status:
@@ -430,10 +441,11 @@ async def listar(
     inicio: date | None = None,
     fim: date | None = None,
     busca: Annotated[str | None, Query(max_length=120)] = None,
+    vencidas: bool = False,
     limite: Annotated[int, Query(ge=1, le=200)] = 100,
     deslocamento: Annotated[int, Query(ge=0)] = 0,
 ) -> dict:
-    filtros = _filtros(usuario, tipo, status, inicio, fim, busca)
+    filtros = _filtros(usuario, tipo, status, inicio, fim, busca, vencidas)
     consulta = (
         select(LancamentoFinanceiro)
         .options(

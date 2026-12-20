@@ -66,6 +66,7 @@ from app.api.saas import exigir_superadmin
 from app.api.saas import router as saas_router
 from app.api.scripts_atendimento_config import router as scripts_atendimento_config_router
 from app.api.social_auth import router as social_auth_router
+from app.api.suporte import router as suporte_router
 from app.api.tv_monitoramento import router as tv_monitoramento_router
 from app.api.usuarios import router as usuarios_router
 from app.api.versoes_sistema import router as versoes_sistema_router
@@ -158,6 +159,7 @@ app.include_router(fase3_router)
 app.include_router(admin_router)
 app.include_router(painel_router)
 app.include_router(portal_cliente_router)
+app.include_router(suporte_router)
 app.include_router(portfolio_pi_router)
 app.include_router(portfolio_pi_portal_router)
 app.include_router(observabilidade_router)
@@ -384,6 +386,15 @@ async def painel_prospeccao() -> HTMLResponse:
 )
 async def painel_operacao_juridica() -> HTMLResponse:
     return pagina_html(web_dir / "admin-juridico.html", static_dir)
+
+
+@app.get(
+    "/admin/chamados",
+    include_in_schema=False,
+    dependencies=[Depends(exigir_permissao("leads.view"))],
+)
+async def painel_chamados() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-chamados.html", static_dir)
 
 
 @app.get(

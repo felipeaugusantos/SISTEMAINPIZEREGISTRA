@@ -132,6 +132,8 @@ from app.models.prospeccao import ProspectEnriquecimento as ProspectEnriquecimen
 from app.models.prospeccao import ProspectFonte as ProspectFonte
 from app.models.prospeccao import ProspectTriagem as ProspectTriagem
 from app.models.prospeccao import SupressaoProspeccao as SupressaoProspeccao
+from app.models.suporte import ChamadoSuporte as ChamadoSuporte
+from app.models.suporte import RespostaChamadoSuporte as RespostaChamadoSuporte
 from app.models.vigilancia import ColidenciaVigilancia as ColidenciaVigilancia
 from app.models.vigilancia import HistoricoAlertaVigilancia as HistoricoAlertaVigilancia
 from app.models.vigilancia import PreferenciaVigilancia as PreferenciaVigilancia

@@ -9,6 +9,7 @@ const adminSections = [
   { id: "crm", label: "CRM", href: "/admin/crm", symbol: "CR", permission: "crm.view", parent: "comercial" },
   { id: "assistente", label: "Zezinho das Marcas", href: "/admin/assistente", symbol: "IA", permission: "*", parent: "comercial" },
   { id: "prospeccao", label: "Radar de Prospecção", href: "/admin/prospeccao", symbol: "RP", permission: "prospeccao.view", parent: "comercial" },
+  { id: "chamados", label: "Chamados", href: "/admin/chamados", symbol: "CH", permission: "leads.view", parent: "comercial" },
   { id: "finance", label: "Financeiro", href: "/admin/financeiro", symbol: "FI", permission: "finance.view" },
   { id: "finance-payable", label: "Contas a pagar", href: "/admin/financeiro/contas-a-pagar", symbol: "CP", permission: "finance.view", parent: "finance" },
   { id: "finance-receivable", label: "Contas a receber", href: "/admin/financeiro/contas-a-receber", symbol: "CR", permission: "finance.view", parent: "finance" },

@@ -570,3 +570,34 @@ loadRpiMonitor().catch((error) => {
   rpiActionMessage.className = "status-message error";
 });
 setInterval(() => loadRpiMonitor().catch(() => {}), 10_000);
+
+// Seções recolhíveis da Visão geral. A escolha de cada pessoa fica salva no navegador;
+// sem escolha, vale data-collapsed-default. Só o corpo some: o cabeçalho continua visível.
+(function setupCollapsibleSections() {
+  const KEY = "zr-overview-collapsed";
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { saved = {}; }
+  document.querySelectorAll("[data-collapsible]").forEach((section) => {
+    const header = section.querySelector(":scope > header");
+    if (!header) return;
+    const id = section.dataset.collapsible;
+    const title = header.querySelector("h2")?.textContent.trim() || "seção";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "section-toggle";
+    const apply = (collapsed) => {
+      section.classList.toggle("is-collapsed", collapsed);
+      button.setAttribute("aria-expanded", String(!collapsed));
+      button.setAttribute("aria-label", `${collapsed ? "Expandir" : "Recolher"} ${title}`);
+      button.textContent = collapsed ? "Expandir" : "Recolher";
+    };
+    apply(id in saved ? Boolean(saved[id]) : section.hasAttribute("data-collapsed-default"));
+    button.addEventListener("click", () => {
+      const collapsed = !section.classList.contains("is-collapsed");
+      apply(collapsed);
+      saved[id] = collapsed;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* armazenamento indisponível */ }
+    });
+    header.append(button);
+  });
+})();

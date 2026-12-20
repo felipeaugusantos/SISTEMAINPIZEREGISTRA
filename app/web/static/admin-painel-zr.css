@@ -55,3 +55,10 @@
 [data-admin-section="overview"] .trend.down { color: #b42318; }
 [data-admin-section="overview"] .trend.trend-bad-up.up { color: #b42318; }
 [data-admin-section="overview"] .trend.trend-bad-up.down { color: var(--zr-green-dark); }
+
+/* Seções recolhíveis: o cabeçalho permanece, o corpo some. */
+[data-admin-section="overview"] .overview-section.is-collapsed > :not(header) { display: none; }
+[data-admin-section="overview"] .overview-section.is-collapsed { gap: 0; }
+[data-admin-section="overview"] .section-toggle { flex: none; padding: 6px 12px; border: 1px solid var(--zr-line); border-radius: 999px; background: #fff; color: var(--zr-green-dark); font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; }
+[data-admin-section="overview"] .section-toggle:hover { background: var(--zr-mint); }
+[data-admin-section="overview"] .section-toggle:focus-visible { outline: 2px solid var(--zr-green); outline-offset: 2px; }

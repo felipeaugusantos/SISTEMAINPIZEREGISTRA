@@ -8,10 +8,10 @@
     <link rel="stylesheet" href="/static/styles.css?v=73" />
     <link rel="stylesheet" href="/static/admin-funil.css?v=5" />
     <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
-  <link rel="stylesheet" href="/static/admin-painel-zr.css?v=6" />
+  <link rel="stylesheet" href="/static/admin-painel-zr.css?v=7" />
     <script src="/static/admin-shell.js?v=62" defer></script>
     <link rel="stylesheet" href="/static/admin-pagination.css?v=1"><script src="/static/admin-pagination.js?v=1" defer></script>
-  <script src="/static/admin-dashboard.js?v=28" defer></script>
+  <script src="/static/admin-dashboard.js?v=29" defer></script>
     <script src="/static/admin-funil.js?v=6" defer></script>
   </head>
   <body class="admin-body" data-admin-section="overview">
@@ -114,7 +114,7 @@
         </article>
       </section>
 
-      <section id="exec-panel" class="overview-section" hidden>
+      <section id="exec-panel" class="overview-section" data-collapsible="exec" hidden>
         <header>
           <div><p class="eyebrow">Resumo executivo</p><h2>Panorama das rotinas</h2></div>
           <span>Consolidado por módulo</span>
@@ -122,7 +122,7 @@
         <div id="exec-grid" class="exec-grid"></div>
       </section>
 
-      <section id="flow-indicators" class="overview-section" hidden>
+      <section id="flow-indicators" class="overview-section" data-collapsible="fluxo" data-collapsed-default hidden>
         <header>
           <div><p class="eyebrow">Jornada da contratação</p><h2>Conversão entre áreas</h2></div>
           <label class="flow-period">Período
@@ -210,7 +210,7 @@
       </section>
 
 
-      <section class="overview-section" id="overview-funil">
+      <section class="overview-section" id="overview-funil" data-collapsible="funil" data-collapsed-default>
         <header>
           <div><p class="eyebrow">Comercial</p><h2>Funil e produtividade</h2></div>
           <span>Conversão e desempenho</span>

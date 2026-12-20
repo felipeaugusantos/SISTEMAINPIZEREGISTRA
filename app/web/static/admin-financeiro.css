@@ -273,3 +273,11 @@
 @media (max-width:1100px){.admin-body .finance-tabs.finance-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){.admin-body .finance-tabs.finance-nav{grid-template-columns:1fr}}
 .admin-body .finance-hero::after{display:none}
+/* Lista de lançamentos: faixa por natureza, destaque de atraso e progresso das parcelas */
+.finance-entry{border-left:4px solid #9fb3a6}
+.finance-entry.receber{border-left-color:#168258}
+.finance-entry.pagar{border-left-color:#d79b32}
+.finance-entry.has-overdue{border-color:#f0c5bb;border-left-color:#c0463a}
+.finance-progress{display:block;margin-top:4px;font-size:.76rem;font-weight:700;color:var(--muted)}
+.finance-entry.has-overdue .finance-progress{color:#a53a2e}
+.finance-entry:hover{box-shadow:0 6px 18px #173d2914}

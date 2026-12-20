@@ -43,14 +43,16 @@ async def obter_resumo(session: SessionDep, usuario: AdminDep) -> AdminResumoRes
         )
 
     def janela_risco(*filtros):
+        # Usa a criação da pesquisa: AvaliacaoRiscoMarca.calculado_em tem onupdate e
+        # mudaria a cada revisão humana, inflando a tendência sem novo cálculo.
         return tuple(
             select(func.count())
             .select_from(AvaliacaoRiscoMarca)
             .join(PesquisaMarca, PesquisaMarca.id == AvaliacaoRiscoMarca.pesquisa_id)
             .where(
                 PesquisaMarca.organizacao_id == organizacao_id,
-                AvaliacaoRiscoMarca.calculado_em >= inicio,
-                AvaliacaoRiscoMarca.calculado_em < fim,
+                PesquisaMarca.criado_em >= inicio,
+                PesquisaMarca.criado_em < fim,
                 *filtros,
             )
             .scalar_subquery()

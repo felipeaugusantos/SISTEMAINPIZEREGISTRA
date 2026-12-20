@@ -42,3 +42,8 @@
 [data-admin-section="overview"] .overview-module-grid a:nth-child(n) { display: inline-flex; align-items: center; gap: 10px; min-height: 0; padding: 8px 14px; border: 1px solid var(--zr-line); border-radius: 999px; }
 [data-admin-section="overview"] .overview-module-grid h3 { margin: 0; font-size: .82rem; color: var(--zr-forest); }
 [data-admin-section="overview"] .overview-module-grid span { font-family: inherit; font-size: .7rem; font-weight: 700; letter-spacing: .06em; }
+
+/* Monitor da RPI: faixa de resumo + detalhes recolhidos. */
+[data-admin-section="overview"] .rpi-summary { margin: 0 0 12px; color: var(--zr-text2); font-size: .9rem; }
+[data-admin-section="overview"] .rpi-details > summary { cursor: pointer; width: fit-content; margin-bottom: 14px; color: var(--zr-green-dark); font-weight: 600; font-size: .85rem; }
+[data-admin-section="overview"] .rpi-details > summary:focus-visible { outline: 2px solid var(--zr-green); outline-offset: 3px; border-radius: 4px; }

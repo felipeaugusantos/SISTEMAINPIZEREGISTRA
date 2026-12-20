@@ -8,10 +8,10 @@
     <link rel="stylesheet" href="/static/styles.css?v=73" />
     <link rel="stylesheet" href="/static/admin-funil.css?v=5" />
     <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
-  <link rel="stylesheet" href="/static/admin-painel-zr.css?v=4" />
+  <link rel="stylesheet" href="/static/admin-painel-zr.css?v=5" />
     <script src="/static/admin-shell.js?v=62" defer></script>
     <link rel="stylesheet" href="/static/admin-pagination.css?v=1"><script src="/static/admin-pagination.js?v=1" defer></script>
-  <script src="/static/admin-dashboard.js?v=26" defer></script>
+  <script src="/static/admin-dashboard.js?v=27" defer></script>
     <script src="/static/admin-funil.js?v=6" defer></script>
   </head>
   <body class="admin-body" data-admin-section="overview">
@@ -148,21 +148,8 @@
           </div>
         </header>
 
+        <p id="rpi-summary" class="rpi-summary">Carregando status da RPI…</p>
         <div id="rpi-action-message" class="status-message" role="status"></div>
-
-        <div class="rpi-metric-grid">
-          <article><span>Última oficial</span><strong id="rpi-official">—</strong><small>Portal do INPI</small></article>
-          <article><span>Última importada</span><strong id="rpi-local">—</strong><small id="rpi-delay">—</small></article>
-          <article><span>Próxima verificação</span><strong id="rpi-next">—</strong><small id="rpi-last-check">—</small></article>
-          <article><span>Falhas consecutivas</span><strong id="rpi-failures">—</strong><small>Reinicia automaticamente</small></article>
-        </div>
-
-        <div class="rpi-health" aria-label="Saúde dos componentes">
-          <span id="rpi-health-api">API</span>
-          <span id="rpi-health-db">PostgreSQL</span>
-          <span id="rpi-health-sync">Sincronizador</span>
-          <small id="rpi-heartbeat">Heartbeat ainda não recebido</small>
-        </div>
 
         <article id="rpi-current" class="rpi-current" hidden>
           <div class="rpi-current-heading">
@@ -182,23 +169,40 @@
 
         <div id="rpi-error" class="rpi-error" hidden></div>
 
-        <div id="rpi-recent-executions" hidden>
-          <div class="rpi-history-heading">
-            <div><p class="eyebrow">Histórico</p><h3>Execuções recentes</h3></div>
-            <small>Visível para os perfis Administrador e Tech</small>
+        <details id="rpi-details" class="rpi-details">
+          <summary>Ver detalhes e histórico</summary>
+          <div class="rpi-metric-grid">
+            <article><span>Última oficial</span><strong id="rpi-official">—</strong><small>Portal do INPI</small></article>
+            <article><span>Última importada</span><strong id="rpi-local">—</strong><small id="rpi-delay">—</small></article>
+            <article><span>Próxima verificação</span><strong id="rpi-next">—</strong><small id="rpi-last-check">—</small></article>
+            <article><span>Falhas consecutivas</span><strong id="rpi-failures">—</strong><small>Reinicia automaticamente</small></article>
           </div>
-          <div class="rpi-history-table-wrap">
-            <table class="rpi-history-table">
-              <thead><tr><th>Execução</th><th>Origem</th><th>Intervalo</th><th>Resultado</th><th>Volume</th><th>Duração</th><th></th></tr></thead>
-              <tbody id="rpi-history"><tr><td colspan="7">Carregando histórico…</td></tr></tbody>
-            </table>
+
+          <div class="rpi-health" aria-label="Saúde dos componentes">
+            <span id="rpi-health-api">API</span>
+            <span id="rpi-health-db">PostgreSQL</span>
+            <span id="rpi-health-sync">Sincronizador</span>
+            <small id="rpi-heartbeat">Heartbeat ainda não recebido</small>
           </div>
-          <div id="rpi-history-pager" class="rpi-history-pager" hidden>
-            <button type="button" class="secondary-button" id="rpi-history-prev">Anterior</button>
-            <span id="rpi-history-info">—</span>
-            <button type="button" class="secondary-button" id="rpi-history-next">Próxima</button>
+
+          <div id="rpi-recent-executions" hidden>
+            <div class="rpi-history-heading">
+              <div><p class="eyebrow">Histórico</p><h3>Execuções recentes</h3></div>
+              <small>Visível para os perfis Administrador e Tech</small>
+            </div>
+            <div class="rpi-history-table-wrap">
+              <table class="rpi-history-table">
+                <thead><tr><th>Execução</th><th>Origem</th><th>Intervalo</th><th>Resultado</th><th>Volume</th><th>Duração</th><th></th></tr></thead>
+                <tbody id="rpi-history"><tr><td colspan="7">Carregando histórico…</td></tr></tbody>
+              </table>
+            </div>
+            <div id="rpi-history-pager" class="rpi-history-pager" hidden>
+              <button type="button" class="secondary-button" id="rpi-history-prev">Anterior</button>
+              <span id="rpi-history-info">—</span>
+              <button type="button" class="secondary-button" id="rpi-history-next">Próxima</button>
+            </div>
           </div>
-        </div>
+        </details>
       </section>
 
 

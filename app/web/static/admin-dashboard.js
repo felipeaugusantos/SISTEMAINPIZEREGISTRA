@@ -424,6 +424,21 @@ function renderHistory(items) {
   }).join("");
 }
 
+// Faixa de uma linha: o detalhe só abre sozinho quando o estado deixa de ser normal.
+let rpiPrecisaAtencao = false;
+function renderRpiSummary(data) {
+  const partes = [
+    data.ultima_rpi_local ? `RPI ${data.ultima_rpi_local} importada` : "Nenhuma RPI importada",
+    data.edicoes_atraso ? `${data.edicoes_atraso} edição(ões) de atraso` : "sem atraso",
+    `próxima verificação ${formatDate(data.proxima_verificacao_em)}`,
+  ];
+  document.querySelector("#rpi-summary").textContent = partes.join(" · ");
+  const atencao = data.status_cor !== "verde" || Boolean(data.ultimo_erro) || Boolean(data.edicoes_atraso)
+    || Number(data.falhas_consecutivas) > 0 || Object.values(data.saude || {}).some((ok) => !ok);
+  if (atencao && !rpiPrecisaAtencao) document.querySelector("#rpi-details").open = true;
+  rpiPrecisaAtencao = atencao;
+}
+
 async function loadRpiMonitor() {
   let response;
   try {
@@ -466,6 +481,7 @@ async function loadRpiMonitor() {
   renderHealth("#rpi-health-sync", data.saude.sincronizador);
   renderCurrent(data.execucao_atual);
   renderHistory(data.historico);
+  renderRpiSummary(data);
   const errorBox = document.querySelector("#rpi-error");
   errorBox.hidden = !data.ultimo_erro;
   errorBox.textContent = data.ultimo_erro ? `Último erro: ${data.ultimo_erro}` : "";

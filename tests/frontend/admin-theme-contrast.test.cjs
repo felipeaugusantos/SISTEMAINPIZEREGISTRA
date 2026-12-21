@@ -49,6 +49,8 @@ test('modo escuro mantém o verde e os textos legíveis em desktop e celular', a
 
       for (const [url, , seletor] of telas) {
         await page.goto(origin + url);
+        // O detalhe da RPI começa recolhido; abre para continuar medindo o contraste do seu conteúdo.
+        if (url === '/admin') await page.evaluate(() => { document.querySelector('#rpi-details').open = true; });
         const texto = page.locator(seletor).first();
         await texto.waitFor({ state: 'visible', timeout: 8000 });
         const medicao = () => texto.evaluate(el => {

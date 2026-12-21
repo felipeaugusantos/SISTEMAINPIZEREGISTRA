@@ -357,7 +357,7 @@ class UsuarioOperacoes(Base):
     # Achado FASE7-7 da auditoria (04/09/2026): taxa de comissão do operador
     # sobre receita de leads sob sua responsabilidade -- nulo = sem
     # comissionamento (padrão atual, retrocompatível). Ver
-    # app/api/financeiro.py::_gerar_comissao_se_aplicavel.
+    # app/api/financeiro/baixas.py::_gerar_comissao_se_aplicavel.
     percentual_comissao: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
@@ -888,6 +888,8 @@ class EnvioCadenciaEmail(Base):
 class Lead(Base):
     __tablename__ = "leads"
     __table_args__ = (
+        # Tendência de 30 dias da Visão geral filtra por organização e período.
+        Index("ix_leads_organizacao_criado_em", "organizacao_id", "criado_em"),
         # LGPD: garante que a versão de termo que o lead consentiu existe
         # de verdade como política publicada daquela organização -- nunca
         # um número de versão inventado ou de outra organização.

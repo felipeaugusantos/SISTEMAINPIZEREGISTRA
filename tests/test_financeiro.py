@@ -10,6 +10,7 @@ from app.api.financeiro import (
     _cancelar_comissao_da_parcela,
     _datas_geracao_titulos,
     _empresa_cliente,
+    _filtros,
     _gerar_comissao_se_aplicavel,
     _mes_seguinte,
     _parcelar,
@@ -91,10 +92,11 @@ def test_pagina_financeira_e_protegida_por_permissao() -> None:
         assert response.status_code == 200
         assert "Controle contas a pagar e receber" in response.text
         assert "Novo lançamento" in response.text
-        assert "admin-financeiro.css?v=15" in response.text
-        assert "admin-financeiro.js?v=17" in response.text
+        assert "admin-financeiro.css?v=20" in response.text
+        assert "admin-financeiro.js?v=20" in response.text
         assert 'id="company-search-query"' in response.text
         assert 'placeholder="Digite o nome ou / para carregar a lista"' in response.text
+        assert "financeiro-nav.js?v=1" in response.text
     finally:
         app.dependency_overrides.pop(obter_usuario_atual, None)
 
@@ -1117,3 +1119,15 @@ def test_criar_lancamentos_em_lote_infere_competencia_do_vencimento() -> None:
         app.dependency_overrides.clear()
     assert resposta.status_code == 201
     assert resposta.json()["criados"] == 1
+
+
+def test_filtro_vencidas_exclui_pagas_e_canceladas_e_usa_hoje_do_brasil() -> None:
+    usuario = usuario_teste(perfil="financeiro", permissoes={"finance.view"})
+    sem_filtro = _filtros(usuario, None, None, None, None, None)
+    vencidas = _filtros(usuario, None, None, None, None, None, vencidas=True)
+
+    assert len(vencidas) == len(sem_filtro) + 3
+    sql = " ".join(str(c.compile(compile_kwargs={"literal_binds": False})) for c in vencidas[len(sem_filtro) :])
+    assert "lancamentos_financeiros.status !=" in sql
+    assert "parcelas_financeiras.status !=" in sql
+    assert "parcelas_financeiras.vencimento <" in sql

@@ -2,7 +2,8 @@ const adminSections = [
   { id: "overview", label: "Visão geral", href: "/admin", symbol: "VG", permission: "dashboard.view" },
   { id: "updates", label: "Atualizações", href: "/admin/atualizacoes", symbol: "AT", permission: "dashboard.view" },
   { id: "reports", label: "Relatórios", href: "/admin/relatorios", symbol: "RE", permissions: ["leads.view", "crm.view", "finance.view", "legal.view", "portfolio.view"] },
-  { id: "comercial", label: "Comercial", href: "/admin/consulta", symbol: "CO", permission: "leads.view" },
+  { id: "comercial", label: "Comercial", href: "/admin/meu-dia", symbol: "CO", permission: "leads.view" },
+  { id: "meu-dia", label: "Meu dia", href: "/admin/meu-dia", symbol: "MD", permission: "leads.view", parent: "comercial" },
   { id: "consulta", label: "Consulta de marcas", href: "/admin/consulta", symbol: "CM", permission: "leads.view", parent: "comercial" },
   { id: "figurativa", label: "Busca figurativa", href: "/admin/figurativa", symbol: "BF", permission: "leads.view", parent: "comercial" },
   { id: "leads", label: "Leads, pesquisas e análises", href: "/admin/pesquisas", symbol: "AN", permission: "leads.view", parent: "comercial" },
@@ -412,7 +413,7 @@ function createAdminShell() {
 
 const adminThemeSheet = document.createElement("link");
 adminThemeSheet.rel = "stylesheet";
-adminThemeSheet.href = "/static/admin-theme.css?v=3";
+adminThemeSheet.href = "/static/admin-theme.css?v=4";
 document.head.appendChild(adminThemeSheet);
 createAdminShell();
 

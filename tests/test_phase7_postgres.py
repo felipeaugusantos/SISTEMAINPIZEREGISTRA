@@ -74,10 +74,15 @@ async def test_juridico_e_financeiro_rejeitam_vinculos_entre_tenants() -> None:
     await transacao.start()
     try:
         plano_id = await conexao.fetchval("SELECT id FROM planos_saas ORDER BY id LIMIT 1")
-        processo_id = await conexao.fetchval("SELECT id FROM processos ORDER BY id LIMIT 1")
-        if plano_id is None or processo_id is None:
-            pytest.skip("O teste exige plano SaaS e processo INPI cadastrados")
+        if plano_id is None:
+            pytest.skip("O teste exige um plano SaaS cadastrado")
         sufixo = uuid4().hex[:10]
+        # Criado dentro da transação (desfeita no fim): o banco do CI nasce sem processos.
+        processo_id = await conexao.fetchval(
+            "INSERT INTO processos (numero, numero_normalizado, tipo, fonte) "
+            "VALUES ($1, $1, 'marca', 'teste') RETURNING id",
+            f"f7{sufixo}",
+        )
         orgs = []
         for indice in (1, 2):
             orgs.append(

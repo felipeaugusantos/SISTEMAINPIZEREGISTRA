@@ -26,7 +26,7 @@
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-empty { border-color: var(--zr-sage); color: var(--zr-text2); }
 /* Status e natureza (semântica preservada) */
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.nature.receber, .finance-status.pago) { color: var(--zr-green-dark); background: var(--zr-mint); }
-:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .nature.pagar { color: var(--zr-danger); background: #fbe7e5; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .nature.pagar { color: #a02a20; background: #fbe7e5; }
 /* Campos */
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea) { border-color: var(--zr-line); }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
@@ -37,3 +37,9 @@
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) :is(.secondary-button, .edit-entry, .mini-button:not(.pay)):hover:not(:disabled) { background: var(--zr-mint); }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) .cancel-entry { background: #fff; color: var(--zr-danger); border-color: var(--zr-danger); }
 :is([data-admin-section="finance"], [data-admin-section="finance-log"]) .cancel-entry:hover { background: var(--zr-danger); color: #fff; }
+/* Navegação agrupada e menu de ações (reformulação) */
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-nav-title { color: var(--zr-text2); }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-nav a[aria-current="page"] { background: var(--zr-green); color: #fff; }
+:is([data-admin-section="finance"], [data-admin-section="finance-log"]) .finance-more-menu { background: #fff; border-color: var(--zr-line); }
+.zr-admin-dark .admin-body .finance-more-menu { background: var(--card); border-color: var(--line); }
+.zr-admin-dark .admin-body .finance-alert { background: #493915; color: var(--zr-text-warning); border-color: #9a7832; }

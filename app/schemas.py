@@ -1130,6 +1130,15 @@ class AdminResumoResponse(BaseModel):
     riscos_calculados: int
     riscos_elevados: int
     riscos_pendentes_revisao: int
+    # Fluxo dos últimos 30 dias e dos 30 anteriores, para a tendência da Visão geral.
+    pesquisas_30d: int = 0
+    pesquisas_30d_anteriores: int = 0
+    leads_30d: int = 0
+    leads_30d_anteriores: int = 0
+    riscos_30d: int = 0
+    riscos_30d_anteriores: int = 0
+    riscos_elevados_30d: int = 0
+    riscos_elevados_30d_anteriores: int = 0
 
 
 class RpiSyncExecucaoResponse(BaseModel):

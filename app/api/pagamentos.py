@@ -138,7 +138,7 @@ async def receber_webhook_pagamento(
     elif evento.status == "estornado":
         # Achado FASE7-4 da auditoria (04/09/2026): o PSP também pode
         # notificar um estorno depois do "pago" -- reverte a baixa (mesma
-        # lógica de app/api/financeiro.py::estornar, aplicada aqui porque o
+        # lógica de app/api/financeiro/baixas.py::estornar, aplicada aqui porque o
         # estorno veio do próprio gateway, não de uma ação manual de
         # operador). Idempotente: se a parcela já não estava paga, não faz
         # nada (não existe o que reverter).

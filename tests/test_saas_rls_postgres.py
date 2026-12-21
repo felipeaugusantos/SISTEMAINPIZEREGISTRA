@@ -39,11 +39,16 @@ async def _criar_role_aplicacao(admin: asyncpg.Connection) -> tuple[str, str]:
 async def _criar_cenario(admin: asyncpg.Connection) -> dict:
     sufixo = uuid4().hex[:12]
     plano_id = await admin.fetchval("SELECT id FROM planos_saas ORDER BY id LIMIT 1")
-    processo_id = await admin.fetchval("SELECT id FROM processos ORDER BY id LIMIT 1")
-    if plano_id is None or processo_id is None:
-        pytest.skip("Base de integracao precisa de um plano SaaS e um processo INPI")
+    if plano_id is None:
+        pytest.skip("Base de integracao precisa de um plano SaaS")
+    # O banco do CI nasce sem processos: exigir um já existente fazia este teste ser sempre pulado.
+    processo_id = await admin.fetchval(
+        "INSERT INTO processos (numero, numero_normalizado, tipo, fonte) "
+        "VALUES ($1, $1, 'marca', 'teste RLS') RETURNING id",
+        f"rls{sufixo}",
+    )
 
-    ids: dict[str, int | str | list[int]] = {"orgs": []}
+    ids: dict[str, int | str | list[int]] = {"orgs": [], "processo": processo_id}
     for tenant in ("a", "b"):
         org_id = await admin.fetchval(
             "INSERT INTO organizacoes (nome, slug, plano_id) VALUES ($1, $2, $3) RETURNING id",
@@ -349,6 +354,7 @@ async def _limpar_cenario(admin: asyncpg.Connection, ids: dict) -> None:
         else:
             await admin.execute(f"DELETE FROM {tabela} WHERE {coluna} = ANY($1::bigint[])", orgs)
     await admin.execute("DELETE FROM organizacoes WHERE id = ANY($1::bigint[])", orgs)
+    await admin.execute("DELETE FROM processos WHERE id = $1", ids["processo"])
 
 
 @pytest.mark.asyncio

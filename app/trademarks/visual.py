@@ -9,7 +9,7 @@ def assinatura_visual(conteudo: bytes) -> tuple[int, ...]:
     """Calcula um hash perceptual simples (aHash) sem depender de ML."""
     imagem = Image.open(BytesIO(conteudo)).convert("L")
     imagem = ImageOps.fit(imagem, (16, 16), method=Image.Resampling.LANCZOS)
-    pixels = list(imagem.getdata())
+    pixels = list(imagem.get_flattened_data())
     media = sum(pixels) / len(pixels)
     return tuple(1 if pixel >= media else 0 for pixel in pixels)
 

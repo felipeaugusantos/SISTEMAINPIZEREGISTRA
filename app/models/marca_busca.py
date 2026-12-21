@@ -25,6 +25,10 @@ from app.models._core import ContatoLead, EmpresaCRM, Lead
 
 class PesquisaMarca(Base):
     __tablename__ = "pesquisas_marca"
+    __table_args__ = (
+        # Tendência de 30 dias da Visão geral filtra por organização e período.
+        Index("ix_pesquisas_marca_organizacao_criado_em", "organizacao_id", "criado_em"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     organizacao_id: Mapped[int] = mapped_column(ForeignKey("organizacoes.id", ondelete="RESTRICT"), index=True)

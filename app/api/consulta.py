@@ -180,13 +180,12 @@ async def criar_consulta(
     )
     # Acha o lead pela identidade (e-mail real ou, com cliente_sem_email,
     # telefone sintetico). Não separa por marca aqui, diferente do upsert
-    # público (POST /v1/leads): o banco tem uma constraint real de e-mail
-    # único por organização entre leads ativos (uq_leads_org_email_ativos,
-    # migração h58f0d4c9e31) -- inserir um segundo lead ativo com o mesmo
-    # e-mail para uma marca nova quebraria essa constraint. Cada
-    # PesquisaMarca já preserva sua própria marca no histórico; só o
-    # Lead.marca (resumo/"último interesse") é atualizado a cada consulta.
-    lead = await buscar_lead_ativo_por_email(session, operador.organizacao_id, email)
+    # público (POST /v1/leads), que abre uma oportunidade por marca: a consulta
+    # interna reaproveita a existente. Quando o contato já tem várias, a da
+    # mesma marca é escolhida; senão a mais recente, cujo Lead.marca
+    # ("último interesse") é atualizado. Cada PesquisaMarca preserva a própria
+    # marca no histórico.
+    lead = await buscar_lead_ativo_por_email(session, operador.organizacao_id, email, primeira_marca.marca)
     if lead is not None and lead.contato_id is not None:
         with session.no_autoflush:
             contato_valido = (

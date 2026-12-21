@@ -15,9 +15,6 @@ async function configureRecentExecutions() {
   if (!response.ok) return;
   const user = await response.json();
   document.querySelector("#rpi-recent-executions").hidden = !["tech", "administrador"].includes(user.perfil);
-  if (user.perfil !== "administrador") {
-    document.querySelector(".overview-primary-metrics").before(document.querySelector("#overview-priorities"));
-  }
 }
 
 function formatNumber(value) {
@@ -74,6 +71,10 @@ async function loadOverview() {
   document.querySelector("#overview-leads").textContent = `${formatNumber(data.leads_total)} leads cadastrados`;
   document.querySelector("#overview-risks").textContent = formatNumber(data.riscos_calculados);
   document.querySelector("#overview-high-risks").textContent = `${formatNumber(data.riscos_elevados)} casos elevados`;
+  renderTrend("#trend-searches", "Pesquisas", data.pesquisas_30d, data.pesquisas_30d_anteriores);
+  renderTrend("#trend-leads", "Leads", data.leads_30d, data.leads_30d_anteriores);
+  renderTrend("#trend-risks", "Riscos calculados", data.riscos_30d, data.riscos_30d_anteriores);
+  renderTrend("#trend-high-risks", "Casos elevados", data.riscos_elevados_30d, data.riscos_elevados_30d_anteriores);
   document.querySelector("#overview-rpi").textContent = data.ultima_rpi ? `RPI ${data.ultima_rpi}` : "Sem importação";
   document.querySelector("#overview-high-renown").textContent = formatNumber(data.alto_renome_vigentes);
   document.querySelector("#priority-leads").textContent = formatNumber(data.leads_novos);
@@ -83,6 +84,30 @@ async function loadOverview() {
   document.querySelector("#overview-model").textContent = "Motor determinístico e aprendizado supervisionado ativos";
   overviewMessage.textContent = "";
   overviewMessage.classList.remove("loading");
+}
+
+// Tendência: fluxo dos últimos 30 dias contra os 30 anteriores.
+function renderTrend(selector, rotulo, atual, anterior) {
+  const el = document.querySelector(selector);
+  if (!el) return;
+  atual = Number(atual) || 0;
+  anterior = Number(anterior) || 0;
+  el.classList.remove("up", "down", "flat");
+  if (!atual && !anterior) { el.hidden = true; return; }
+  let texto;
+  if (!anterior) {
+    texto = `▲ ${formatNumber(atual)} nos últimos 30 dias`;
+    el.classList.add("up");
+  } else {
+    const pct = Math.round(((atual - anterior) / anterior) * 100);
+    const sentido = pct > 0 ? "up" : pct < 0 ? "down" : "flat";
+    el.classList.add(sentido);
+    texto = pct === 0 ? "● estável vs. 30 dias anteriores"
+      : `${pct > 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs. 30 dias anteriores`;
+  }
+  el.textContent = texto;
+  el.setAttribute("aria-label", `${rotulo}: ${formatNumber(atual)} nos últimos 30 dias, ${formatNumber(anterior)} nos 30 dias anteriores`);
+  el.hidden = false;
 }
 
 function formatCurrency(value) {
@@ -427,6 +452,21 @@ function renderHistory(items) {
   }).join("");
 }
 
+// Faixa de uma linha: o detalhe só abre sozinho quando o estado deixa de ser normal.
+let rpiPrecisaAtencao = false;
+function renderRpiSummary(data) {
+  const partes = [
+    data.ultima_rpi_local ? `RPI ${data.ultima_rpi_local} importada` : "Nenhuma RPI importada",
+    data.edicoes_atraso ? `${data.edicoes_atraso} edição(ões) de atraso` : "sem atraso",
+    `próxima verificação ${formatDate(data.proxima_verificacao_em)}`,
+  ];
+  document.querySelector("#rpi-summary").textContent = partes.join(" · ");
+  const atencao = data.status_cor !== "verde" || Boolean(data.ultimo_erro) || Boolean(data.edicoes_atraso)
+    || Number(data.falhas_consecutivas) > 0 || Object.values(data.saude || {}).some((ok) => !ok);
+  if (atencao && !rpiPrecisaAtencao) document.querySelector("#rpi-details").open = true;
+  rpiPrecisaAtencao = atencao;
+}
+
 async function loadRpiMonitor() {
   let response;
   try {
@@ -469,6 +509,7 @@ async function loadRpiMonitor() {
   renderHealth("#rpi-health-sync", data.saude.sincronizador);
   renderCurrent(data.execucao_atual);
   renderHistory(data.historico);
+  renderRpiSummary(data);
   const errorBox = document.querySelector("#rpi-error");
   errorBox.hidden = !data.ultimo_erro;
   errorBox.textContent = data.ultimo_erro ? `Último erro: ${data.ultimo_erro}` : "";
@@ -529,3 +570,34 @@ loadRpiMonitor().catch((error) => {
   rpiActionMessage.className = "status-message error";
 });
 setInterval(() => loadRpiMonitor().catch(() => {}), 10_000);
+
+// Seções recolhíveis da Visão geral. A escolha de cada pessoa fica salva no navegador;
+// sem escolha, vale data-collapsed-default. Só o corpo some: o cabeçalho continua visível.
+(function setupCollapsibleSections() {
+  const KEY = "zr-overview-collapsed";
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { saved = {}; }
+  document.querySelectorAll("[data-collapsible]").forEach((section) => {
+    const header = section.querySelector(":scope > header");
+    if (!header) return;
+    const id = section.dataset.collapsible;
+    const title = header.querySelector("h2")?.textContent.trim() || "seção";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "section-toggle";
+    const apply = (collapsed) => {
+      section.classList.toggle("is-collapsed", collapsed);
+      button.setAttribute("aria-expanded", String(!collapsed));
+      button.setAttribute("aria-label", `${collapsed ? "Expandir" : "Recolher"} ${title}`);
+      button.textContent = collapsed ? "Expandir" : "Recolher";
+    };
+    apply(id in saved ? Boolean(saved[id]) : section.hasAttribute("data-collapsed-default"));
+    button.addEventListener("click", () => {
+      const collapsed = !section.classList.contains("is-collapsed");
+      apply(collapsed);
+      saved[id] = collapsed;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* armazenamento indisponível */ }
+    });
+    header.append(button);
+  });
+})();

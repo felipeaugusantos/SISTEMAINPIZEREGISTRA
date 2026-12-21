@@ -271,7 +271,7 @@ def _documento_portal_pronto_para_assinar(documento: DocumentoLead) -> bool:
 def _serializar_parcela_portal(parcela: ParcelaFinanceira, descricoes_lancamento: dict[int, str]) -> dict:
     """Serializa uma parcela pro /v1/portal/resumo. Achado P1 da revisão da
     Fase 13.5 (Codex): a coluna persistida fica "aberta" mesmo depois de
-    vencida -- igual ao financeiro (app/api/financeiro.py::_serializar), o
+    vencida -- igual ao financeiro (app/api/financeiro/comum.py::_serializar), o
     "atrasada" é derivado comparando o vencimento com hoje, não lido do
     banco. Achado P2: sem a descrição do lançamento associado, o cliente
     não conseguia saber a qual proposta/cobrança cada parcela pertencia."""
@@ -1119,6 +1119,24 @@ async def criar_acesso_cliente(lead_id: int, request: Request, session: SessionD
         )
     ).scalar_one_or_none()
     if cliente is None:
+        # O login do portal identifica a conta só pelo e-mail: com várias oportunidades
+        # do mesmo contato, duas contas com o mesmo e-mail quebrariam o acesso.
+        outra_oportunidade = (
+            await session.execute(
+                select(ClientePortal.lead_id)
+                .where(
+                    ClientePortal.organizacao_id == usuario.organizacao_id,
+                    ClientePortal.email == lead.email.lower(),
+                    ClientePortal.lead_id != lead.id,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if outra_oportunidade is not None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Este e-mail já tem acesso ao portal pela oportunidade #{outra_oportunidade}.",
+            )
         cliente = ClientePortal(
             organizacao_id=lead.organizacao_id,
             lead_id=lead.id,

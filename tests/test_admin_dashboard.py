@@ -17,6 +17,14 @@ async def test_resumo_centraliza_metricas_sem_carregar_listas() -> None:
                         64,
                         7,
                         3,
+                        30,
+                        20,
+                        12,
+                        0,
+                        8,
+                        8,
+                        2,
+                        4,
                     )
                 ]
             )
@@ -33,3 +41,9 @@ async def test_resumo_centraliza_metricas_sem_carregar_listas() -> None:
     assert resumo.afinidades_pendentes == 19
     assert resumo.riscos_elevados == 7
     assert resumo.riscos_pendentes_revisao == 3
+    assert resumo.pesquisas_30d == 30
+    assert resumo.pesquisas_30d_anteriores == 20
+    assert resumo.leads_30d == 12
+    assert resumo.leads_30d_anteriores == 0
+    assert resumo.riscos_elevados_30d == 2
+    assert resumo.riscos_elevados_30d_anteriores == 4

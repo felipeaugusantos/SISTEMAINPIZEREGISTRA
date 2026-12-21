@@ -9,12 +9,13 @@ a assinatura impede que um remetente forje a referência de outro escritório.
 import hashlib
 import hmac
 import re
+import secrets
 from email.utils import parseaddr
 
 from app.settings import get_settings
 
 _CONTEXTO_CHAVE = b"zeregistra:referencia-email:v1"
-_PADRAO = re.compile(r"<cad\.(\d+)\.(\d+)\.([0-9a-f]{32})@[^<>\s]+>")
+_PADRAO = re.compile(r"<cad\.(\d+)\.(\d+)\.([0-9a-f]{32})\.[0-9a-f]{16}@[^<>\s]+>")
 
 
 def _assinar(chave_mestra: str, organizacao_id: int, lead_id: int) -> str:
@@ -23,11 +24,12 @@ def _assinar(chave_mestra: str, organizacao_id: int, lead_id: int) -> str:
 
 
 def gerar_message_id(organizacao_id: int, lead_id: int) -> str:
+    """Um identificador novo a cada chamada: a RFC 5322 exige que seja único por mensagem."""
     settings = get_settings()
     endereco = parseaddr(settings.email_from_address)[1]
     dominio = endereco.rpartition("@")[2] or "zeregistra.local"
     assinatura = _assinar(settings.security_master_key, organizacao_id, lead_id)
-    return f"<cad.{organizacao_id}.{lead_id}.{assinatura}@{dominio}>"
+    return f"<cad.{organizacao_id}.{lead_id}.{assinatura}.{secrets.token_hex(8)}@{dominio}>"
 
 
 def ler_referencia(*cabecalhos: str) -> tuple[int, int] | None:

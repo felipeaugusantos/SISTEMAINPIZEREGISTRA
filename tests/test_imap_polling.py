@@ -217,6 +217,10 @@ def test_referencia_assinada_ida_e_volta_e_rejeita_adulteracao() -> None:
     assert ler_referencia("", f"<antigo@x> {message_id}") == (2, 20)
     assert ler_referencia(message_id.replace("<cad.2.", "<cad.3.")) is None
     assert ler_referencia("<qualquer@example.com>", "") is None
+    # Cada passo da cadência é outra mensagem, com a mesma referência.
+    outro = gerar_message_id(2, 20)
+    assert outro != message_id
+    assert ler_referencia(outro) == (2, 20)
 
 
 def test_email_de_cadencia_leva_a_referencia_no_message_id() -> None:

@@ -21,6 +21,7 @@ from app.auth import hash_token
 from app.emailing import enviar_passo_cadencia, erro_cota_diaria_email
 from app.marca import marca_organizacao
 from app.models import CadenciaPasso, EnvioCadenciaEmail, Lead, MensagemSaida, Organizacao
+from app.referencia_email import gerar_message_id
 from app.settings import get_settings
 
 logger = logging.getLogger("ze_registra.cadencia_email")
@@ -147,6 +148,7 @@ async def processar_envios_cadencia_pendentes(session: AsyncSession) -> dict:
                 rastreio_url,
                 descadastro_url,
                 organizacao_nome=nomes_escritorio[envio.organizacao_id],
+                message_id=gerar_message_id(envio.organizacao_id, envio.lead_id),
             )
             envio.status = "enviado"
             envio.enviado_em = agora

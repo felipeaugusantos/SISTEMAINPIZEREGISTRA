@@ -6,14 +6,14 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Chamados de suporte — Zé Registra</title>
   <link rel="stylesheet" href="/static/styles.css?v=73">
-  <link rel="stylesheet" href="/static/admin-chamados.css?v=2">
+  <link rel="stylesheet" href="/static/admin-chamados.css?v=3">
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
   <script src="/static/admin-shell.js?v=62" defer></script>
   <script src="/static/admin-chamados.js?v=1" defer></script>
 </head>
 <body class="admin-body" data-admin-section="chamados">
   <main class="admin-main chamados-main">
-    <section class="chamados-hero">
+    <section class="admin-heading chamados-hero">
       <div>
         <p class="eyebrow">ATENDIMENTO AO CLIENTE</p>
         <h1>Chamados de suporte</h1>
@@ -23,9 +23,9 @@
     </section>
     <div id="chamados-mensagem" class="status-message" role="status" aria-live="polite" hidden></div>
     <section id="chamados-indicadores" class="chamados-indicadores" aria-label="Indicadores"></section>
-    <section class="chamados-card">
-      <form id="chamados-filtros" class="chamados-filtros">
-        <label>Situação
+      <form id="chamados-filtros" class="admin-filters chamados-filtros">
+        <label><span>Buscar chamado</span><input name="busca" type="search" maxlength="100" placeholder="Assunto ou CH-000123"></label>
+        <label><span>Situação</span>
           <select name="status">
             <option value="abertos">Em aberto</option>
             <option value="">Todos</option>
@@ -36,7 +36,7 @@
             <option value="fechado">Fechado</option>
           </select>
         </label>
-        <label>Prioridade
+        <label><span>Prioridade</span>
           <select name="prioridade">
             <option value="">Todas</option>
             <option value="urgente">Urgente</option>
@@ -45,10 +45,10 @@
             <option value="baixa">Baixa</option>
           </select>
         </label>
-        <label>Busca<input name="busca" type="search" maxlength="100" placeholder="Assunto ou CH-000123"></label>
-        <label class="chamados-check"><input name="vencidos" type="checkbox" value="1"> Somente SLA vencido</label>
-        <button class="secondary-button" type="submit">Filtrar</button>
+        <label class="filter-check chamados-check"><input name="vencidos" type="checkbox" value="1"> <span>Somente SLA vencido</span></label>
+        <button class="primary-button" type="submit">Filtrar</button>
       </form>
+    <section class="chamados-card">
       <div class="chamados-tabela-wrap">
         <table class="chamados-tabela">
           <thead><tr><th>Nº</th><th>Assunto</th><th>Prioridade</th><th>Situação</th><th>Prazo 1ª resposta</th><th>Atualizado</th></tr></thead>

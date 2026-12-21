@@ -473,6 +473,7 @@ def _mensagem_passo_cadencia(
     descadastro_url: str,
     settings: Settings,
     organizacao_nome: str | None = None,
+    message_id: str | None = None,
 ) -> EmailMessage:
     nome_seguro = html.escape(nome or "")
     saudacao = f"Olá, {nome_seguro}." if nome_seguro else "Olá."
@@ -481,6 +482,8 @@ def _mensagem_passo_cadencia(
     mensagem["Subject"] = titulo
     remetente = _definir_remetente(mensagem, settings, organizacao_nome) or settings.email_from_name
     mensagem["To"] = destinatario
+    if message_id:
+        mensagem["Message-ID"] = message_id
     mensagem.set_content(
         f"{saudacao}\n\n{corpo}\n\n-- \n{remetente}\n\n"
         f"Não quer mais receber estes e-mails? Descadastre-se: {descadastro_url}"
@@ -518,12 +521,13 @@ async def enviar_passo_cadencia(
     rastreio_url: str,
     descadastro_url: str,
     organizacao_nome: str | None = None,
+    message_id: str | None = None,
 ) -> None:
     settings = get_settings()
     if not settings.email_enabled:
         return
     mensagem = _mensagem_passo_cadencia(
-        destinatario, nome, titulo, corpo, rastreio_url, descadastro_url, settings, organizacao_nome
+        destinatario, nome, titulo, corpo, rastreio_url, descadastro_url, settings, organizacao_nome, message_id
     )
     ultimo_erro: Exception | None = None
     for tentativa in range(1, max(1, settings.smtp_max_attempts) + 1):

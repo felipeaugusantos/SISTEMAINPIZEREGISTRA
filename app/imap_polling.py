@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.cadencia_email import pausar_envios_pendentes_do_lead
 from app.models import Lead, RespostaEmailLead
+from app.referencia_email import ler_referencia
 from app.settings import get_settings
 
 logger = logging.getLogger("ze_registra.imap_polling")
@@ -34,6 +35,8 @@ class MensagemRecebida:
     assunto: str | None = None
     corpo: str = ""
     recebido_em: datetime = field(default_factory=lambda: datetime.now(UTC))
+    # (organizacao_id, lead_id) do e-mail de cadência que está sendo respondido.
+    referencia: tuple[int, int] | None = None
 
 
 def _extrair_corpo(mensagem: Message) -> str:
@@ -106,6 +109,7 @@ def _buscar_mensagens_nao_lidas(host: str, port: int, username: str, password: s
                     assunto=(mensagem.get("Subject") or "").strip()[:255] or None,
                     corpo=_extrair_corpo(mensagem),
                     recebido_em=recebido_em,
+                    referencia=ler_referencia(mensagem.get("In-Reply-To", ""), mensagem.get("References", "")),
                 )
             )
     return mensagens
@@ -114,8 +118,12 @@ def _buscar_mensagens_nao_lidas(host: str, port: int, username: str, password: s
 async def verificar_respostas_email(session: AsyncSession) -> dict:
     """Job periódico do worker: verifica a caixa dedicada por respostas novas,
     guarda o conteúdo (RespostaEmailLead) e pausa a cadência dos leads
-    correspondentes (qualquer organização -- o worker já roda com contexto
-    de superadmin)."""
+    correspondentes (o worker já roda com contexto de superadmin).
+
+    O conteúdo só é gravado quando há uma única organização dona da resposta:
+    a da referência assinada ou, sem ela, a única que tem o remetente como
+    lead. Se o remetente está em várias e não há referência, a cadência é
+    pausada em todas, mas o conteúdo não é entregue a nenhuma."""
     settings = get_settings()
     if not settings.imap_enabled:
         return {"verificado": False, "motivo": "imap_desabilitado"}
@@ -134,6 +142,7 @@ async def verificar_respostas_email(session: AsyncSession) -> dict:
 
     pausados = 0
     registradas = 0
+    sem_dono = 0
     # Achado 17.4: quebra por organização para o worker gravar um
     # AlertaSistema por tenant, em vez do total agregado fixo na org 1.
     pausados_por_organizacao: dict[int, int] = {}
@@ -146,22 +155,46 @@ async def verificar_respostas_email(session: AsyncSession) -> dict:
                 )
             )
         ).all()
+        if mensagem.referencia is not None:
+            organizacao_ref, lead_ref = mensagem.referencia
+            da_organizacao = [(lead_id, org_id) for lead_id, org_id in leads if org_id == organizacao_ref]
+            if not da_organizacao:
+                # Respondeu de outro endereço: vale o lead citado na referência.
+                da_organizacao = (
+                    await session.execute(
+                        select(Lead.id, Lead.organizacao_id).where(
+                            Lead.id == lead_ref,
+                            Lead.organizacao_id == organizacao_ref,
+                            Lead.anonimizado_em.is_(None),
+                        )
+                    )
+                ).all()
+            leads = da_organizacao
+        entregar_conteudo = len({organizacao_id for _, organizacao_id in leads}) == 1
+        if leads and not entregar_conteudo:
+            sem_dono += 1
         for lead_id, organizacao_id in leads:
-            session.add(
-                RespostaEmailLead(
-                    organizacao_id=organizacao_id,
-                    lead_id=lead_id,
-                    remetente=mensagem.endereco,
-                    assunto=mensagem.assunto,
-                    corpo=mensagem.corpo,
-                    recebido_em=mensagem.recebido_em,
+            if entregar_conteudo:
+                session.add(
+                    RespostaEmailLead(
+                        organizacao_id=organizacao_id,
+                        lead_id=lead_id,
+                        remetente=mensagem.endereco,
+                        assunto=mensagem.assunto,
+                        corpo=mensagem.corpo,
+                        recebido_em=mensagem.recebido_em,
+                    )
                 )
-            )
-            registradas += 1
+                registradas += 1
             pausados_lead = await pausar_envios_pendentes_do_lead(session, organizacao_id, lead_id)
             pausados += pausados_lead
             if pausados_lead:
                 pausados_por_organizacao[organizacao_id] = pausados_por_organizacao.get(organizacao_id, 0) + pausados_lead
+    if sem_dono:
+        logger.warning(
+            "%s resposta(s) sem organização identificável: conteúdo não registrado, permanece na caixa de entrada.",
+            sem_dono,
+        )
     return {
         "verificado": True,
         "remetentes": len({m.endereco for m in mensagens}),

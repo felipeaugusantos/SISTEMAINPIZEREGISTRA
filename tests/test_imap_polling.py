@@ -157,3 +157,76 @@ def test_extrair_corpo_trunca_texto_muito_longo() -> None:
 def test_extrair_corpo_sem_conteudo_devolve_vazio() -> None:
     mensagem = email.message_from_string("Content-Type: text/plain\n\n")
     assert _extrair_corpo(mensagem) == ""
+
+
+# --- isolamento entre organizações: a caixa de entrada é uma só para todas ---
+
+
+def _processar(mensagem: MensagemRecebida, resultados: list) -> tuple[dict, FakeSession, list[tuple[int, int]]]:
+    import app.imap_polling as modulo
+    from app.settings import get_settings
+
+    settings = get_settings()
+    originais = (settings.imap_enabled, modulo._buscar_mensagens_nao_lidas, modulo.pausar_envios_pendentes_do_lead)
+    pausas: list[tuple[int, int]] = []
+
+    async def _pausar_fake(_session, organizacao_id, lead_id):
+        pausas.append((organizacao_id, lead_id))
+        return 1
+
+    settings.imap_enabled = True
+    modulo._buscar_mensagens_nao_lidas = lambda *_a, **_k: [mensagem]
+    modulo.pausar_envios_pendentes_do_lead = _pausar_fake
+    try:
+        session = FakeSession(resultados)
+        resultado = asyncio.run(verificar_respostas_email(session))
+    finally:
+        settings.imap_enabled, modulo._buscar_mensagens_nao_lidas, modulo.pausar_envios_pendentes_do_lead = originais
+    return resultado, session, pausas
+
+
+def test_remetente_em_duas_organizacoes_sem_referencia_nao_entrega_conteudo() -> None:
+    mensagem = MensagemRecebida(endereco="fulano@example.com", corpo="Segredo")
+    resultado, session, pausas = _processar(mensagem, [FakeResult(itens=[(9, 1), (20, 2)])])
+
+    assert session.adicionados == []
+    assert resultado["registradas"] == 0
+    assert pausas == [(1, 9), (2, 20)]
+
+
+def test_referencia_entrega_so_para_a_organizacao_que_enviou() -> None:
+    mensagem = MensagemRecebida(endereco="fulano@example.com", referencia=(2, 20))
+    resultado, session, pausas = _processar(mensagem, [FakeResult(itens=[(9, 1), (20, 2)])])
+
+    assert [(r.organizacao_id, r.lead_id) for r in session.adicionados] == [(2, 20)]
+    assert pausas == [(2, 20)]
+    assert resultado["pausados_por_organizacao"] == {2: 1}
+
+
+def test_referencia_vale_para_resposta_vinda_de_outro_endereco() -> None:
+    mensagem = MensagemRecebida(endereco="outro@example.com", referencia=(2, 20))
+    _, session, _ = _processar(mensagem, [FakeResult(itens=[]), FakeResult(itens=[(20, 2)])])
+
+    assert [(r.organizacao_id, r.lead_id) for r in session.adicionados] == [(2, 20)]
+
+
+def test_referencia_assinada_ida_e_volta_e_rejeita_adulteracao() -> None:
+    from app.referencia_email import gerar_message_id, ler_referencia
+
+    message_id = gerar_message_id(2, 20)
+    assert ler_referencia("", f"<antigo@x> {message_id}") == (2, 20)
+    assert ler_referencia(message_id.replace("<cad.2.", "<cad.3.")) is None
+    assert ler_referencia("<qualquer@example.com>", "") is None
+
+
+def test_email_de_cadencia_leva_a_referencia_no_message_id() -> None:
+    from app.emailing import _mensagem_passo_cadencia
+    from app.referencia_email import gerar_message_id
+    from app.settings import get_settings
+
+    message_id = gerar_message_id(2, 20)
+    mensagem = _mensagem_passo_cadencia(
+        "fulano@example.com", "Fulano", "Título", "Corpo", "https://x/r.gif", "https://x/d",
+        get_settings(), message_id=message_id,
+    )
+    assert mensagem["Message-ID"] == message_id

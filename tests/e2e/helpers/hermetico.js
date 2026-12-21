@@ -3,6 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 
+const RESPOSTAS_ADMIN = require("./respostas-admin");
 const web = path.resolve(__dirname, "../../../app/web");
 const ORIGEM = "http://visual.test";
 
@@ -75,6 +76,7 @@ async function preparar(page) {
     }
     if (p.endsWith("/marca.css")) return route.fulfill({ contentType: "text/css", body: "" });
     if (FINANCEIRO[p]) return route.fulfill({ json: FINANCEIRO[p] });
+    if (RESPOSTAS_ADMIN[p]) return route.fulfill({ json: RESPOSTAS_ADMIN[p] });
     if (p.startsWith("/v1/")) return route.fulfill({ json: {} });
     const arquivo = ARQUIVO_POR_URL.get(p);
     if (!arquivo) return route.fulfill({ status: 404, body: p });

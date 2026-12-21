@@ -29,7 +29,7 @@ INDEXES_SQL_MANUAL = {
     "ix_processos_procurador_unaccent_trgm",
     "ix_titulares_nome_trgm",
     "uq_exclusao_pesquisa_pendente",
-    "uq_leads_org_email_ativos",
+    "ix_leads_org_email_ativos",
 }
 
 # Constraints compostas de tenant da Fase 7 são deliberadamente mantidas no

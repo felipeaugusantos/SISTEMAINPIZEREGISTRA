@@ -7,6 +7,7 @@ const reminderForm = document.querySelector("#reminder-form");
 const postponeDialog = document.querySelector("#postpone-dialog");
 const postponeForm = document.querySelector("#postpone-form");
 let postponeReminderId = null;
+let postponeReminderDue = null;
 let completingReminder = false;
 let completingReminderBatch = false;
 const selectedReminders = new Set();
@@ -78,6 +79,8 @@ function renderKanban(data) {
     const atrasados = cards.filter(card => card.atrasado).length;
     return `<section class="crm-kanban-column" data-etapa="${esc(etapa.id)}"><header><h3>${esc(etapa.label)}</h3><span class="crm-kanban-column-badges">${atrasados ? `<strong class="crm-kanban-atrasados" title="${atrasados} card(s) fora do SLA">${atrasados}</strong>` : ""}<strong>${cards.length}</strong></span></header><div class="crm-kanban-dropzone" data-etapa="${esc(etapa.id)}">${cards.length ? cards.map(card => `<article class="crm-kanban-card-item${card.atrasado ? " atrasado" : ""}" draggable="${crmState.canManage}" data-lead-id="${card.id}">${card.atrasado ? `<span class="crm-kanban-sla-badge">⚠ Fora do SLA · ${tempoDecorrido(card.entrou_etapa_em)}</span>` : ""}${card.processo_vinculado_pendente ? processoNaoVinculadoBadge() : ""}<div><strong>${esc(card.nome)}</strong>${card.empresa ? `<small>${esc(card.empresa)}</small>` : ""}</div><span>${esc(card.marca || "Interesse geral")}</span><small>${esc(card.responsavel || "Não atribuído")}</small>${card.proxima_acao_em ? `<time>Próxima ação: ${dateTime.format(new Date(card.proxima_acao_em))}</time>` : `<time class="kanban-no-action">Sem próxima ação</time>`}<a href="/admin/pesquisas?lead_id=${card.id}" data-open-contact="${card.id}">Abrir contato</a></article>`).join("") : `<p class="crm-kanban-empty">Nenhuma oportunidade</p>`}</div></section>`;
   }).join("");
+  const aviso = document.querySelector("#crm-kanban-limite");
+  if (aviso) aviso.hidden = !data.truncado;
   const semResponsavel = kanbanState.cards.filter(card => !card.responsavel).length;
   const botaoDistribuir = document.querySelector("#crm-kanban-distribuir");
   if (botaoDistribuir) {
@@ -175,7 +178,7 @@ function renderReminders(data) {
   selectedReminders.clear();
   crmState.canManage = data.acoes.gerenciar; crmState.remindersTotal = data.total; renderReminderMetrics(data.metricas); renderCustomerAlerts(data.cadastros_para_atualizar);
   document.querySelector("#new-reminder").hidden = !crmState.canManage;
-  document.querySelector("#crm-reminders").innerHTML = data.itens.length ? data.itens.map(item => `<article class="crm-reminder ${item.vencido ? "overdue" : ""} priority-${esc(item.prioridade)}"><div><span class="crm-reminder-type">${esc(item.tipo_nome)}</span><h3>${esc(item.titulo)}</h3><p>${esc(item.cliente)}${item.empresa ? ` · ${esc(item.empresa)}` : ""}</p>${item.descricao ? `<small>${esc(item.descricao)}</small>` : ""}${item.motivo_adiamento ? `<small class="crm-reminder-motivo">Adiado: ${esc(item.motivo_adiamento)}</small>` : ""}</div><div class="crm-reminder-due"><span>${item.vencido ? "Vencido" : "Alerta"}</span><strong>${dateTime.format(new Date(item.lembrar_em))}</strong><small>${esc(item.responsavel || "Não atribuído")} · prioridade ${esc(item.prioridade)}</small></div>${crmState.canManage && item.status === "pendente" ? `<div class="crm-reminder-actions"><label class="crm-reminder-select"><input type="checkbox" class="select-reminder" data-id="${item.id}" aria-label="${escAttribute(`Selecionar lembrete: ${item.titulo}`)}"> Selecionar</label><button class="primary-button complete-reminder" data-id="${item.id}" type="button">Concluir</button><button class="secondary-button postpone-reminder" data-id="${item.id}" type="button">Adiar 1 dia</button><button class="text-button cancel-reminder-item" data-id="${item.id}" type="button">Cancelar</button></div>` : `<span class="crm-reminder-state">${esc(item.status)}</span>`}</article>`).join("") : `<div class="crm-empty"><strong>Nenhum lembrete neste filtro.</strong><p>Crie alertas para que retornos e tarefas não dependam da memória da equipe.</p></div>`;
+  document.querySelector("#crm-reminders").innerHTML = data.itens.length ? data.itens.map(item => `<article class="crm-reminder ${item.vencido ? "overdue" : ""} priority-${esc(item.prioridade)}"><div><span class="crm-reminder-type">${esc(item.tipo_nome)}</span><h3>${esc(item.titulo)}</h3><p>${esc(item.cliente)}${item.empresa ? ` · ${esc(item.empresa)}` : ""}</p>${item.descricao ? `<small>${esc(item.descricao)}</small>` : ""}${item.motivo_adiamento ? `<small class="crm-reminder-motivo">Adiado: ${esc(item.motivo_adiamento)}</small>` : ""}</div><div class="crm-reminder-due"><span>${item.vencido ? "Vencido" : "Alerta"}</span><strong>${dateTime.format(new Date(item.lembrar_em))}</strong><small>${esc(item.responsavel || "Não atribuído")} · prioridade ${esc(item.prioridade)}</small></div>${crmState.canManage && item.status === "pendente" ? `<div class="crm-reminder-actions"><label class="crm-reminder-select"><input type="checkbox" class="select-reminder" data-id="${item.id}" aria-label="${escAttribute(`Selecionar lembrete: ${item.titulo}`)}"> Selecionar</label><button class="primary-button complete-reminder" data-id="${item.id}" type="button">Concluir</button><button class="secondary-button postpone-reminder" data-id="${item.id}" data-due="${esc(item.lembrar_em)}" type="button">Adiar 1 dia</button><button class="text-button cancel-reminder-item" data-id="${item.id}" type="button">Cancelar</button></div>` : `<span class="crm-reminder-state">${esc(item.status)}</span>`}</article>`).join("") : `<div class="crm-empty"><strong>Nenhum lembrete neste filtro.</strong><p>Crie alertas para que retornos e tarefas não dependam da memória da equipe.</p></div>`;
   document.querySelector("#crm-reminder-bulk").hidden = !crmState.canManage || !data.itens.some(item => item.status === "pendente");
   setCompletingReminder(completingReminder);
   const page = Math.floor(crmState.remindersOffset / crmState.remindersLimit) + 1;
@@ -206,8 +209,8 @@ async function references() {
   reminderForm.elements.prioridade.innerHTML = options(data.prioridades, "media");
   reminderForm.elements.responsavel_id.innerHTML = '<option value="">Não atribuído</option>' + options(data.operadores);
 }
-function openPostpone(id) {
-  postponeReminderId = id; postponeForm.reset();
+function openPostpone(id, due) {
+  postponeReminderId = id; postponeReminderDue = due; postponeForm.reset();
   document.querySelector("#postpone-message").hidden = true; postponeDialog.showModal();
 }
 function openReminder(leadId = "", type = "retorno", clienteNome = "") {
@@ -355,7 +358,7 @@ document.querySelector("#crm-reminders").addEventListener("click", event => {
   if (completingReminder) return;
   const complete = event.target.closest(".complete-reminder"), postpone = event.target.closest(".postpone-reminder"), cancel = event.target.closest(".cancel-reminder-item");
   if (complete) completeReminder(complete.dataset.id).catch(error => show(error.message));
-  if (postpone) openPostpone(postpone.dataset.id);
+  if (postpone) openPostpone(postpone.dataset.id, postpone.dataset.due);
   if (cancel) updateReminder(cancel.dataset.id, { status: "cancelado" }).catch(error => show(error.message));
 });
 document.querySelector("#close-postpone").addEventListener("click", () => postponeDialog.close());
@@ -367,7 +370,7 @@ postponeForm.addEventListener("submit", async event => {
   if (!motivo) return;
   const statusBox = document.querySelector("#postpone-message"); statusBox.hidden = false; statusBox.className = "status-message loading"; statusBox.textContent = "Salvando…";
   try {
-    await updateReminder(postponeReminderId, { lembrar_em: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(), status: "pendente", motivo_adiamento: motivo });
+    await updateReminder(postponeReminderId, { lembrar_em: new Date(Math.max(Date.now(), Date.parse(postponeReminderDue) || 0) + 24 * 60 * 60 * 1000).toISOString(), status: "pendente", motivo_adiamento: motivo });
     postponeDialog.close();
   } catch (error) { statusBox.className = "status-message error"; statusBox.textContent = error.message; }
 });

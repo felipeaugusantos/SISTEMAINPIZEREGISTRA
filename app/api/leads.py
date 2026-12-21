@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy import case, exists, false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -28,6 +28,7 @@ from app.cadencia_email import processar_descadastro_cadencia, registrar_abertur
 from app.captcha import exigir_captcha
 from app.crm import (
     DOMINIO_CLIENTE_SEM_EMAIL,
+    MAPA_FASE_STATUS,
     aplicar_cadencia_a_lead,
     aplicar_cadencias_automaticas,
     aplicar_politica_oportunidade,
@@ -40,6 +41,7 @@ from app.crm import (
     email_sintetico_por_telefone,
     obter_ou_criar_empresa,
     obter_politica_crm,
+    ordem_por_marca,
     registrar_consentimento_operador,
     registrar_consentimento_prospeccao_comercial,
     registrar_consentimento_titular,
@@ -189,6 +191,7 @@ SLA_HORAS_POR_ETAPA: dict[str, int] = {
     "protocolo_inpi": 72,
 }
 KANBAN_ORDEM = tuple(KANBAN_ETAPAS)
+LIMITE_KANBAN = 500
 DataLead = Annotated[datetime | None, Query()]
 OrigemLead = Annotated[str | None, Query(max_length=30)]
 ResponsavelLead = Annotated[int | None, Query(ge=1)]
@@ -630,6 +633,8 @@ async def criar_lead(
         )
         .order_by(
             case((func.lower(Lead.email) == dados.email.lower(), 0), else_=1),
+            # Com várias oportunidades do mesmo contato, o reenvio atualiza a da mesma marca.
+            *ordem_por_marca(dados.marca),
             Lead.atualizado_em.desc(),
         )
         .limit(1)
@@ -1138,13 +1143,20 @@ async def listar_leads_kanban(session: SessionDep, usuario: LeadsOuCrmViewDep) -
                 select(Lead)
                 .options(selectinload(Lead.responsavel))
                 .where(Lead.organizacao_id == usuario.organizacao_id, Lead.arquivado_em.is_(None))
-                .order_by(Lead.criado_em.desc(), Lead.id.desc())
-                .limit(500)
+                # Abertas primeiro: o corte nunca esconde uma oportunidade em andamento atrás de encerradas.
+                .order_by(
+                    case((Lead.status.in_((StatusLead.CONVERTIDO, StatusLead.DESCARTADO)), 1), else_=0),
+                    Lead.criado_em.desc(),
+                    Lead.id.desc(),
+                )
+                .limit(LIMITE_KANBAN + 1)
             )
         )
         .scalars()
         .all()
     )
+    truncado = len(leads) > LIMITE_KANBAN
+    leads = leads[:LIMITE_KANBAN]
     agora = datetime.now(UTC)
     ids_exigem_processo = [lead.id for lead in leads if lead.fase in FASES_EXIGEM_PROCESSO_VINCULADO]
     leads_com_processo_vinculado: set[int] = set()
@@ -1161,11 +1173,30 @@ async def listar_leads_kanban(session: SessionDep, usuario: LeadsOuCrmViewDep) -
             .scalars()
             .all()
         )
+    entradas_na_fase: dict[int, datetime] = {}
+    if leads:
+        entradas_na_fase = dict(
+            (
+                await session.execute(
+                    select(HistoricoFaseLead.lead_id, func.max(HistoricoFaseLead.entrou_em))
+                    .join(Lead, (Lead.id == HistoricoFaseLead.lead_id) & (Lead.fase == HistoricoFaseLead.fase))
+                    .where(
+                        HistoricoFaseLead.organizacao_id == usuario.organizacao_id,
+                        HistoricoFaseLead.lead_id.in_([lead.id for lead in leads]),
+                    )
+                    .group_by(HistoricoFaseLead.lead_id)
+                )
+            ).all()
+        )
     cards = []
     for lead in leads:
         etapa = _kanban_etapa(lead)
         sla_horas = SLA_HORAS_POR_ETAPA.get(etapa)
-        entrou_etapa_em = lead.atualizado_em
+        # Não usar atualizado_em como relógio: qualquer edição zerava o SLA. Só
+        # sobra como fallback para quem avançou sem histórico registrado.
+        entrou_etapa_em = entradas_na_fase.get(lead.id) or (
+            (lead.criado_em if lead.fase == "contato_inicial" else None) or lead.atualizado_em
+        )
         atrasado = sla_horas is not None and agora - entrou_etapa_em > timedelta(hours=sla_horas)
         processo_vinculado_pendente = (
             lead.fase in FASES_EXIGEM_PROCESSO_VINCULADO and lead.id not in leads_com_processo_vinculado
@@ -1189,6 +1220,7 @@ async def listar_leads_kanban(session: SessionDep, usuario: LeadsOuCrmViewDep) -
     return {
         "etapas": [{"id": etapa, **dados} for etapa, dados in KANBAN_ETAPAS.items()],
         "cards": cards,
+        "truncado": truncado,
         # Achado P2 do Codex (PR #141, 24/09/2026): a rota de mover card
         # (POST .../kanban) já aceita leads.manage OU crm.manage, mas esta
         # flag (usada por admin-crm.js pra decidir se o card é arrastável)
@@ -1389,11 +1421,9 @@ async def mover_pesquisa_para_outro_lead(
             # dígito, reproduzindo o próprio bug que este endpoint existe
             # para corrigir.
             email = f"pesquisa-{pesquisa.id}@{DOMINIO_CLIENTE_SEM_EMAIL}"
-        # uq_leads_org_email_ativos (migração h58f0d4c9e31) proíbe dois leads
-        # ativos com o mesmo e-mail na mesma organização -- se esse e-mail já
-        # é de outro cliente ativo, reaproveita o lead existente em vez de
-        # tentar inserir um novo e derrubar com 500.
-        lead_destino = await buscar_lead_ativo_por_email(session, usuario.organizacao_id, email)
+        # Se esse e-mail já é de um cliente ativo, reaproveita a oportunidade
+        # existente (de preferência a da mesma marca) em vez de criar outra.
+        lead_destino = await buscar_lead_ativo_por_email(session, usuario.organizacao_id, email, pesquisa.marca)
         if lead_destino is not None:
             if lead_destino.id == lead_origem_id:
                 raise HTTPException(
@@ -1488,6 +1518,8 @@ async def mover_lead_kanban(
                 status_code=422,
                 detail=f"Etapa bloqueada. Documentos obrigatórios pendentes: {', '.join(pendencias)}.",
             )
+    status_antes = lead.status
+    encerrada = status_antes in (StatusLead.CONVERTIDO, StatusLead.DESCARTADO)
     await avancar_fase_lead(session, lead, etapa["fase"], por=usuario.nome or "operador", forcar=True)
     # avancar_fase_lead já dispara o evento "status" quando ele próprio muda
     # o status; aqui só as atribuições diretas do Kanban abaixo.
@@ -1498,6 +1530,17 @@ async def mover_lead_kanban(
         lead.status = StatusLead.EM_CONTATO
     elif dados.etapa == "aguardando_retorno_cliente":
         lead.status = StatusLead.SEM_RETORNO
+    elif encerrada:
+        # Reabrindo (ou voltando) uma oportunidade encerrada: nem toda coluna
+        # define um status e a fase pode não ter mudado -- sem isto o card
+        # voltava sozinho para "Perdidos".
+        lead.status = MAPA_FASE_STATUS.get(etapa["fase"]) or (
+            StatusLead.QUALIFICADO if etapa["fase"] == "relatorio_enviado" else StatusLead.PROPOSTA_ENVIADA
+        )
+    if encerrada and lead.status != status_antes:
+        lead.resultado = "ganho" if lead.status == StatusLead.CONVERTIDO else None
+        lead.motivo_perda = None
+        lead.motivo_perda_detalhe = None
     # Mover o card também é "mexer no CRM": oportunidade aberta exige responsável
     # e próxima ação, mesma regra aplicada em atualizar_status_lead.
     if lead.status not in (StatusLead.CONVERTIDO, StatusLead.DESCARTADO):
@@ -2746,8 +2789,13 @@ async def leads_relacionados(lead_id: int, session: SessionDep, usuario: LeadsVi
                     Lead.id != lead.id,
                     Lead.arquivado_em.is_(None),
                     or_(
-                        func.lower(Lead.email) == lead.email.lower(),
-                        func.regexp_replace(Lead.telefone, r"\D", "", "g") == telefone_digitos,
+                        false(),
+                        *([func.lower(Lead.email) == lead.email.lower()] if lead.email else []),
+                        *(
+                            [func.regexp_replace(Lead.telefone, r"\D", "", "g") == telefone_digitos]
+                            if telefone_digitos
+                            else []
+                        ),
                     ),
                 )
                 .order_by(Lead.criado_em.desc())

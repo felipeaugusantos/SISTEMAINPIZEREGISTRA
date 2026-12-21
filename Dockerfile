@@ -3,7 +3,7 @@ FROM python:3.12-slim AS base
 WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
-RUN pip install --no-cache-dir uv
+RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check uv
 
 # Estagio "test": inclui pytest/ruff (grupo dev) e a suite de testes, para uso
 # via `docker compose run --rm test pytest ...`. Nunca e a imagem publicada.

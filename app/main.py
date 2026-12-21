@@ -41,6 +41,7 @@ from app.api.leads import router as leads_router
 from app.api.leads_guias import router as leads_guias_router
 from app.api.leads_propostas import router as leads_propostas_router
 from app.api.mensageria import router as mensageria_router
+from app.api.meu_dia import router as meu_dia_router
 from app.api.monitoramento import router as monitoramento_router
 from app.api.nfse import router as nfse_router
 from app.api.observabilidade import router as observabilidade_router
@@ -147,6 +148,7 @@ app.middleware("http")(observar_requisicao)
 app.include_router(processos_router)
 app.include_router(leads_router)
 app.include_router(leads_guias_router)
+app.include_router(meu_dia_router)
 app.include_router(leads_propostas_router)
 app.include_router(mensageria_router)
 app.include_router(openwa_webhook_router)
@@ -386,6 +388,15 @@ async def painel_prospeccao() -> HTMLResponse:
 )
 async def painel_operacao_juridica() -> HTMLResponse:
     return pagina_html(web_dir / "admin-juridico.html", static_dir)
+
+
+@app.get(
+    "/admin/meu-dia",
+    include_in_schema=False,
+    dependencies=[Depends(exigir_permissao("leads.view"))],
+)
+async def painel_meu_dia() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-meu-dia.html", static_dir)
 
 
 @app.get(

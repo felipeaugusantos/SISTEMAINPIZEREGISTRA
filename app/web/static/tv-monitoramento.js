@@ -383,7 +383,7 @@
     const item = el("div", `tv-backup-item tv-incidentes saude-${aberto ? "vermelho" : "cinza"}`);
     const corpo = el("div", "tv-backup-texto");
     corpo.append(el("span", "", "Incidentes"), el("strong", "", itens.length ? `${itens.length} recente(s)` : "nenhum"));
-    const nomes = { zeregistra: "Zé Registra", erp: "EZRA" };
+    const nomes = { zeregistra: "Zé Registra", erp: "EZRA", "radar-hml": "Radar (HML)" };
     const tipos = { falha: "queda", sem_dados: "sem dados (VPS fora)" };
     itens.slice(0, 2).forEach((i) => {
       const fim = i.fim ? duracaoTexto(i.minutos) : "em andamento";
@@ -402,6 +402,7 @@
       el("h2", "", "Disponibilidade"),
       itemDisponibilidade("Zé Registra", alvos.zeregistra),
       itemDisponibilidade("EZRA ERP", alvos.erp),
+      itemDisponibilidade("Radar (HML)", alvos["radar-hml"]),
       itemIncidentes(d.incidentes),
     );
   }

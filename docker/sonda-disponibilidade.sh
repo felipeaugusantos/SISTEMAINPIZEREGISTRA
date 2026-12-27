@@ -23,6 +23,8 @@ DIARIO="backups/disponibilidade-diario.jsonl"
 DIAS_RAW=14
 URL_ZR="${SONDA_ZR_URL:-https://app.zeregistra.com.br/health}"
 URL_ERP="${SONDA_ERP_URL:-https://erpzetech.lovable.app/}"
+# 25/12/2026 (autorizado por Felipe): HML do Radar entra na sonda, mesmo modo do ERP.
+URL_RADAR="${SONDA_RADAR_URL:-https://radar-hml.zeregistra.com.br/}"
 
 sonda() {
     # $1 alvo  $2 url  $3 modo (200 = so 200 vale; abaixo500 = qualquer 1xx-4xx vale)
@@ -53,7 +55,7 @@ fechar_dia() {
     ini=$(date -u -d "@$ini_s" +'%Y-%m-%dT%H:%M')
     fim=$(date -u -d "@$((ini_s + 86400))" +'%Y-%m-%dT%H:%M')
     [ -f "$RAW" ] || return 0
-    for alvo in zeregistra erp; do
+    for alvo in zeregistra erp radar-hml; do
         up=$(awk -v alvo="\"$alvo\"" -v ini="$ini" -v fim="$fim" '
             index($0, "\"alvo\":" alvo) && index($0, "\"ok\":true") {
                 em = substr($0, index($0, "\"em\":\"") + 6, 16)
@@ -81,4 +83,5 @@ if [ "${1:-}" = "--fechar-dia" ]; then
 else
     sonda zeregistra "$URL_ZR" 200
     sonda erp "$URL_ERP" abaixo500
+    sonda radar-hml "$URL_RADAR" abaixo500
 fi

@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 FUSO = ZoneInfo("America/Sao_Paulo")
 ARQUIVO_RAW = "disponibilidade.jsonl"
 ARQUIVO_DIARIO = "disponibilidade-diario.jsonl"
-ALVOS = ("zeregistra", "erp")
+ALVOS = ("zeregistra", "erp", "radar-hml")  # 25/12/2026: HML do Radar incluido a pedido do Felipe
 MINUTOS_DIA = 1440
 LIMIAR_INCIDENTE_MINUTOS = 2
 ENCERRA_APOS_OK_MINUTOS = 2

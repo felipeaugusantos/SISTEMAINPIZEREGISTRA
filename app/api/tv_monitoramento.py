@@ -460,7 +460,7 @@ async def resumo_backup() -> dict[str, Any]:
 
 def _rotulo_alvo(alvo: Any) -> str | None:
     """Só os dois alvos conhecidos chegam à TV."""
-    return str(alvo) if alvo in ("zeregistra", "erp") else None
+    return str(alvo) if alvo in ("zeregistra", "erp", "radar-hml") else None
 
 
 def _normalizar_alvo_disponibilidade(bruto: Any) -> dict[str, Any]:
@@ -492,7 +492,7 @@ def normalizar_disponibilidade(bruto: Any) -> dict[str, Any]:
     alvos_brutos = dados.get("alvos") if isinstance(dados.get("alvos"), dict) else {}
     alvos = {
         chave: _normalizar_alvo_disponibilidade(alvos_brutos.get(chave))
-        for chave in ("zeregistra", "erp")
+        for chave in ("zeregistra", "erp", "radar-hml")
     }
     incidentes: list[dict[str, Any]] = []
     if isinstance(dados.get("incidentes"), list):

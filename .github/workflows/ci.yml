@@ -56,8 +56,6 @@ jobs:
       # pipeline. Agora sao GATE: reprovam o merge em qualquer vulnerabilidade
       # com correcao conhecida. O backlog de 08/10/2026 (mako/pypdf/urllib3) ja
       # foi atualizado no uv.lock, entao nao ha allowlist.
-      - name: Auditoria de dependencias Python (pip-audit)
-        run: uvx pip-audit --strict -r <(uv export --frozen --no-hashes --no-dev)
       # Reprova so em vulnerabilidade alta ou critica no JavaScript (producao).
       - name: Auditoria de dependencias JavaScript (npm audit)
         run: npm audit --omit=dev --audit-level=high
@@ -127,3 +125,8 @@ jobs:
           THEN RAISE EXCEPTION 'inpi_app possui BYPASSRLS'; END IF; END \$\$;"
       - name: Build production image
         run: docker build -t ze-registra-inpi:ci .
+      # Fica no fim para um alerta sem correcao disponivel nao impedir testes,
+      # E2E, RLS e build. Continua sendo gate: reprova o job do mesmo jeito.
+      - name: Auditoria de dependencias Python (pip-audit)
+        if: ${{ !cancelled() }}
+        run: uvx pip-audit --strict -r <(uv export --frozen --no-hashes --no-dev)

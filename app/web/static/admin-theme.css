@@ -326,3 +326,16 @@ html.zr-admin-dark { color-scheme: dark; }
   background: var(--surface-elevated);
   color: var(--foreground);
 }
+
+/* Contraste no modo escuro: textos que mantinham a cor pensada para fundo claro. */
+.zr-admin-dark .admin-body .active-user { color: var(--forest); }
+.zr-admin-dark .admin-body :is(.blocked-user, .user-fields .req, .funil-alerta) { color: var(--zr-text-danger); }
+.zr-admin-dark .admin-body .user-fields .req::after { color: var(--zr-text-danger); }
+.zr-admin-dark .admin-body .user-dialog .permission-matrix small { color: var(--ink-soft); }
+.zr-admin-dark .admin-body .user-dialog .permission-matrix legend button { color: var(--zr-text-link); }
+.zr-admin-dark .admin-body table.funil-table td.funil-alerta { color: var(--zr-text-danger); }
+.zr-admin-dark .admin-body :is(.exec-card-metrics, .flow-list) .tone-warn strong { color: var(--zr-text-warning); }
+.zr-admin-dark .admin-body :is(.exec-card-metrics, .flow-list) .tone-danger strong { color: var(--zr-text-danger); }
+.zr-admin-dark .admin-body .user-dialog :is(input, select):focus-visible { box-shadow: var(--focus-ring); border-color: var(--ring); }
+
+@media (pointer: coarse) { .zr-dept-toggle { width: 44px; height: 44px; } }

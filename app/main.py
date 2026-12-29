@@ -4,12 +4,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 
 from app.api.admin import router as admin_router
@@ -145,6 +147,18 @@ app.add_middleware(
     ],
 )
 app.middleware("http")(observar_requisicao)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def tratar_erro_http(request: Request, erro: StarletteHTTPException):
+    """403 numa tela do painel vira uma página; a API continua respondendo JSON."""
+    if erro.status_code == 403 and request.method == "GET" and request.url.path.startswith("/admin"):
+        resposta = pagina_html(web_dir / "acesso-negado.html", static_dir)
+        resposta.status_code = 403
+        return resposta
+    return await http_exception_handler(request, erro)
+
+
 app.include_router(processos_router)
 app.include_router(leads_router)
 app.include_router(leads_guias_router)

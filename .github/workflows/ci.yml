@@ -56,8 +56,13 @@ jobs:
       # pipeline. Agora sao GATE: reprovam o merge em qualquer vulnerabilidade
       # com correcao conhecida. O backlog de 08/10/2026 (mako/pypdf/urllib3) ja
       # foi atualizado no uv.lock, entao nao ha allowlist.
+      #
+      # Excecao unica e temporaria: GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, estouro de
+      # inteiro em ImageMath no INT32_MIN // -1). Ainda nao ha versao corrigida e o
+      # app nao usa ImageMath (so abre, converte e redimensiona imagens). Remover
+      # a exclusao assim que o Pillow publicar a correcao.
       - name: Auditoria de dependencias Python (pip-audit)
-        run: uvx pip-audit --strict -r <(uv export --frozen --no-hashes --no-dev)
+        run: uvx pip-audit --strict --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r <(uv export --frozen --no-hashes --no-dev)
       # Reprova so em vulnerabilidade alta ou critica no JavaScript (producao).
       - name: Auditoria de dependencias JavaScript (npm audit)
         run: npm audit --omit=dev --audit-level=high

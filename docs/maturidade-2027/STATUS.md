@@ -1,0 +1,42 @@
+# Status da missão de maturidade 2027
+
+Atualizado em 29/12/2026. Status: BACKLOG, EM ANÁLISE, EM DESENVOLVIMENTO, EM TESTES, AGUARDANDO APROVAÇÃO, APROVADO, BLOQUEADO, CONCLUÍDO.
+
+Responsável: @felipeaugusantos (aprovação).
+
+| Fase | Issue | Prio. | Status | PR | CI | Bloqueio / pendência |
+|---|---|---|---|---|---|---|
+| 0 Diagnóstico | — | P0 | AGUARDANDO APROVAÇÃO | este PR | ver PR | Aprovação |
+| 1 | #314 | P0 | BACKLOG | #313 (mitigação já na `main`) | aprovada | Correção do Pillow |
+| 1 | #315 | P0 | BACKLOG | — | — | Autorização administrativa |
+| 1 | #316 | P0 | BACKLOG | — | — | Ferramenta e decisão de visibilidade |
+| 1 | #317 | P1 | BACKLOG | #307–#310 | — | — |
+| 2 | #318 | P0 | BACKLOG | — | — | — |
+| 2 | #319 | P0 | BACKLOG | — | — | — |
+| 2 | #320 | P0 | BACKLOG | — | — | Decisão de política |
+| 3 | #321 | P0 | BACKLOG | — | — | Especialista |
+| 4 | #322 | P1 | BACKLOG | — | — | Custo |
+| 4 | #323 | P1 | BACKLOG | — | — | Ambiente descartável |
+| 5 | #324 | P1 | BACKLOG | — | — | — |
+| 5 | #325 | P1 | BACKLOG | — | — | Depois do #324 |
+| 6 | #326 | P1 | BACKLOG | — | — | Homologação |
+| 7 | #327 | P1 | BACKLOG | — | — | Decisão |
+| 8 | #328 | P1 | BACKLOG | — | — | Planos |
+| 9–10 | #329 | P1 | BACKLOG | — | — | Fases anteriores |
+
+## Evidências
+
+- `main` em `2fb1b26`: run 52633937486 aprovado.
+- Cobertura 75,62% em `4f5284d` (run 50721385032).
+
+## Decisões tomadas
+
+- 29/12/2026: iniciar exclusivamente pela Fase 0 (responsável).
+
+## Decisões pendentes
+
+1. Destino dos PRs #311 e #312.
+2. Visibilidade e licença do repositório.
+3. Quem revisa o benchmark.
+4. Perfis com MFA obrigatório.
+5. Orçamento para WAL/PITR e armazenamento imutável.

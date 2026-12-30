@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -9,9 +10,9 @@ from app.database import get_session
 from app.main import app
 from tests.conftest import FakeResult, FakeSession, auth_override, usuario_teste
 
-# Monitoramento gerencial de erro e uso (16/11/2026): números cruzam
-# organizações, então todo endpoint exige production.view + perfil tech,
-# mesmo recorte da Observabilidade.
+# Monitoramento gerencial de erro e uso (16/11/2026): os números cruzam
+# organizações, então todo endpoint é exclusivo do superadmin da plataforma.
+# "administrador" é o perfil do usuário principal de cada cliente e não basta.
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 
@@ -29,9 +30,11 @@ def _override_session(session: FakeSession):
     return _gen
 
 
-def _sessao_tech(*resultados: FakeResult, perfil: str = "administrador") -> FakeSession:
+def _sessao_tech(
+    *resultados: FakeResult, perfil: str = "administrador", superadmin: bool = True
+) -> FakeSession:
     session = FakeSession(list(resultados))
-    usuario = usuario_teste(perfil=perfil)
+    usuario = replace(usuario_teste(perfil=perfil), superadmin=superadmin)
     object.__setattr__(usuario, "csrf_hash", hash_token("csrf-teste"))
     app.dependency_overrides[get_session] = _override_session(session)
     app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
@@ -76,10 +79,15 @@ def test_resumo_sem_dados_nao_divide_por_zero() -> None:
     assert corpo["taxa_falha_acoes"] == 0
 
 
-def test_resumo_exige_acesso_tech() -> None:
-    _sessao_tech(perfil="operador")
+@pytest.mark.parametrize("rota", ["resumo", "serie", "uso-organizacoes", "top-erros", "dificuldade"])
+@pytest.mark.parametrize("perfil", ["administrador", "tech", "operador"])
+def test_monitoramento_e_exclusivo_do_superadmin(rota: str, perfil: str) -> None:
+    # Com production.view concedida, para a recusa não vir só da permissão.
+    _sessao_tech(perfil=perfil, superadmin=False)
+    usuario = replace(usuario_teste(perfil=perfil, permissoes={"production.view"}), superadmin=False)
+    app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
 
-    resposta = TestClient(app).get("/v1/admin/monitoramento/resumo")
+    resposta = TestClient(app).get(f"/v1/admin/monitoramento/{rota}")
 
     assert resposta.status_code == 403
 
@@ -158,14 +166,6 @@ def test_dificuldade_devolve_os_quatro_sinais() -> None:
     assert corpo["usuarios_com_falhas"][0]["recursos_distintos"] == 3
     assert corpo["recursos_travados"][0]["falhas"] == 5
     assert corpo["lentidao"][0]["p95_ms"] == 900.0
-
-
-def test_dificuldade_exige_acesso_tech() -> None:
-    _sessao_tech(perfil="operador")
-
-    resposta = TestClient(app).get("/v1/admin/monitoramento/dificuldade")
-
-    assert resposta.status_code == 403
 
 
 def test_pagina_monitoramento_restrita_e_servida() -> None:

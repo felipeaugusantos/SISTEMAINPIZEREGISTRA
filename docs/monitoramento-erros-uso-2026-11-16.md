@@ -16,10 +16,8 @@ requisição. `alembic check` não deve acusar deriva.
 
 - `app/api/monitoramento.py` — router `/v1/admin/monitoramento` com cinco
   endpoints (`resumo`, `serie`, `uso-organizacoes`, `top-erros`,
-  `dificuldade`), todos com parâmetro `dias` (1-90, padrão 30). Mesmo
-  recorte de acesso da Observabilidade: `production.view` + perfil
-  administrador/tech (ou superadmin), porque os números cruzam
-  organizações. Datas de negócio em America/Sao_Paulo (buckets "por dia" e
+  `dificuldade`), todos com parâmetro `dias` (1-90, padrão 30). Exclusivos
+  do superadmin da plataforma, porque os números cruzam organizações. Datas de negócio em America/Sao_Paulo (buckets "por dia" e
   a janela do período).
 - `app/web/admin-monitoramento.html` + `app/web/static/admin-monitoramento.js`
   — página `/admin/monitoramento`: cartões de resumo, gráfico de ações e

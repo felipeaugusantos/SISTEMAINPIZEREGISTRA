@@ -1,6 +1,6 @@
 # Status da missão de maturidade 2027
 
-Atualizado em 29/12/2026. Status: BACKLOG, EM ANÁLISE, EM DESENVOLVIMENTO, EM TESTES, AGUARDANDO APROVAÇÃO, APROVADO, BLOQUEADO, CONCLUÍDO.
+Atualizado em 30/12/2026. Status: BACKLOG, EM ANÁLISE, EM DESENVOLVIMENTO, EM TESTES, AGUARDANDO APROVAÇÃO, APROVADO, BLOQUEADO, CONCLUÍDO.
 
 Responsável: @felipeaugusantos (aprovação).
 
@@ -11,7 +11,7 @@ Responsável: @felipeaugusantos (aprovação).
 | 1 | #315 | P0 | BACKLOG | — | — | Autorização administrativa |
 | 1 | #316 | P0 | BACKLOG | — | — | Ferramenta e decisão de visibilidade |
 | 1 | #317 | P1 | BACKLOG | #307–#310 | — | — |
-| 2 | #318 | P0 | BACKLOG | — | — | — |
+| 2 | #318 | P0 | AGUARDANDO APROVAÇÃO | #332 | aprovada | Revisão e merge |
 | 2 | #319 | P0 | BACKLOG | — | — | — |
 | 2 | #320 | P0 | BACKLOG | — | — | Decisão de política |
 | 3 | #321 | P0 | BACKLOG | — | — | Especialista |
@@ -28,10 +28,12 @@ Responsável: @felipeaugusantos (aprovação).
 
 - `main` em `2fb1b26`: run 52633937486 aprovado.
 - Cobertura 75,62% em `4f5284d` (run 50721385032).
+- #318: run 52742059626 aprovado; todas as tabelas com `organizacao_id` do banco da CI têm RLS forçado (exceção documentada: `feature_flags_eventos`). Produção não verificada.
 
 ## Decisões tomadas
 
 - 29/12/2026: iniciar exclusivamente pela Fase 0 (responsável).
+- 30/12/2026: diagnóstico aprovado; começar pela #318, em PR próprio, sem merge (responsável).
 
 ## Decisões pendentes
 

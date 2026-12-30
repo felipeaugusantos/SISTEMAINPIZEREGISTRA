@@ -29,6 +29,7 @@ async function fixture(page, module, options={}) {
     if(p==='/v1/admin/leads-kanban')data={etapas:[],cards:[],acoes:{gerenciar:true}};
     if(p==='/v1/admin/crm/clientes/pesquisar'||p==='/v1/admin/financeiro/empresas/pesquisar')data={itens:[{id:7,nome:'Empresa de teste',empresa:'Empresa'}],total:1,tem_mais:false};
     if(p==='/v1/admin/financeiro/conciliacao')data={itens:[],total:0,proximo_offset:null};
+    if(p==='/v1/admin/financeiro/conciliacao/resumo')data={inicio:'2026-10-01',fim:'2026-10-31',total:0,percentual_conciliado:null,por_status:{pendente:{quantidade:0,valor:'0'},conciliada:{quantidade:0,valor:'0'},ignorada:{quantidade:0,valor:'0'}}};
     if(p==='/v1/admin/financeiro/conciliacao/importar')data={importadas:1,conciliadas_automaticamente:0,duplicadas:0};
     if(p==='/v1/admin/notificacoes')data={itens:[{id:1,fonte:'sistema',lida:false,titulo:'Aviso de teste',mensagem:'Aviso',criado_em:'2026-10-27T12:00:00Z'}],total:1,total_itens:1};
     if(p==='/v1/admin/mensageria/fila'||p==='/v1/admin/mensageria/consentimentos')data=[];

@@ -5,24 +5,35 @@
   <title>Conciliação bancária — Zé Registra</title>
   <link rel="stylesheet" href="/static/styles.css?v=73"><link rel="stylesheet" href="/static/admin-financeiro.css?v=15">
   <script src="/static/admin-shell.js?v=62" defer></script><link rel="stylesheet" href="/static/admin-pagination.css?v=1"><script src="/static/admin-pagination.js?v=1" defer></script>
-  <script src="/static/admin-financeiro-conciliacao.js?v=3" defer></script>
+  <script src="/static/admin-financeiro-conciliacao.js?v=5" defer></script>
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
   <link rel="stylesheet" href="/static/financeiro-zr.css?v=3" />
+  <link rel="stylesheet" href="/static/admin-financeiro-conciliacao.css?v=1">
   <script src="/static/financeiro-nav.js?v=1" defer></script>
 </head>
 <body class="admin-body" data-admin-section="finance">
   <main class="admin-main finance-main">
     <section class="finance-hero">
-      <div><p class="eyebrow">FLUXO BANCÁRIO</p><h1>Conciliação bancária</h1><p>Importe um extrato OFX do banco e concilie com as parcelas já baixadas no sistema. Créditos com valor e data compatíveis (±3 dias) com uma única parcela paga são conciliados automaticamente.</p></div>
+      <div><p class="eyebrow">FLUXO BANCÁRIO</p><h1>Conciliação bancária</h1><p>Importe um extrato OFX do banco e concilie com as parcelas já baixadas no sistema. Créditos casam com contas a receber e débitos com contas a pagar: quando só uma parcela paga tem o mesmo valor e data compatível (±3 dias), a conciliação é automática. As demais ficam pendentes, com sugestões para você escolher.</p></div>
       <div class="hero-actions"><a class="secondary-button" href="/admin/financeiro">← Voltar ao painel</a></div>
     </section>
     <nav class="finance-tabs" aria-label="Áreas do financeiro"><a href="/admin/financeiro">Visão geral</a><a href="/admin/financeiro/contas-a-pagar">Contas a pagar</a><a href="/admin/financeiro/contas-a-receber">Contas a receber</a><a href="/admin/financeiro/categorias">Categorias</a><a href="/admin/financeiro/formas-pagamento">Formas de pagamento</a><a href="/admin/financeiro/plano-contas">Plano de contas &amp; DRE</a><a href="/admin/financeiro/lucratividade">Lucratividade</a><a href="/admin/financeiro/comissoes">Comissões</a><a class="active" href="/admin/financeiro/conciliacao" aria-current="page">Conciliação</a><a href="/admin/financeiro/nfse">NFS-e</a></nav>
     <div id="conc-message" class="status-message" hidden role="status" aria-live="polite"></div>
 
     <section class="finance-card">
+      <header class="finance-list-heading"><div><p class="eyebrow">RESUMO</p><h2>Situação do período</h2><p>Transações do extrato por data. As ignoradas não entram no percentual.</p></div></header>
+      <form id="resumo-form" class="finance-period-form">
+        <label><span>De</span><input name="inicio" type="date" required></label>
+        <label><span>Até</span><input name="fim" type="date" required></label>
+        <button class="primary-button" type="submit">Atualizar</button>
+      </form>
+      <section id="resumo-metricas" class="finance-metrics" aria-label="Resumo da conciliação"></section>
+    </section>
+
+    <section class="finance-card">
       <header class="finance-list-heading"><div><p class="eyebrow">IMPORTAR</p><h2>Extrato OFX</h2><p>Arquivo .ofx exportado do internet banking. Máximo 5 MB.</p></div></header>
       <form id="upload-form" class="upload-drop">
-        <input name="arquivo" type="file" accept=".ofx" required>
+        <input name="arquivo" type="file" accept=".ofx" required aria-label="Arquivo OFX do extrato">
         <button class="primary-button" type="submit">Importar extrato</button>
       </form>
     </section>
@@ -34,18 +45,29 @@
         <button class="primary-button" type="submit">Filtrar</button>
       </form>
       <div class="finance-table-scroll"><table class="finance-table">
-        <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th class="num">Valor</th><th>Status</th><th></th></tr></thead>
-        <tbody id="transacoes-tbody"><tr><td colspan="6">Carregando…</td></tr></tbody>
+        <thead><tr><th>Data</th><th>Descrição</th><th>Tipo</th><th class="num">Valor</th><th>Status</th><th>Vínculo</th><th><span class="sr-only">Ações</span></th></tr></thead>
+        <tbody id="transacoes-tbody"><tr><td colspan="7">Carregando…</td></tr></tbody>
       </table></div>
       <footer class="finance-pagination"><span id="transacoes-page">0 registros</span><div><button id="transacoes-prev" class="secondary-button" type="button" disabled>Anterior</button><button id="transacoes-next" class="secondary-button" type="button" disabled>Próxima</button></div></footer>
     </section>
   </main>
 
   <dialog id="conciliar-dialog" class="finance-dialog compact"><form id="conciliar-form">
-    <header><div><p class="eyebrow">CONCILIAÇÃO MANUAL</p><h2>Vincular parcela</h2></div><button type="button" data-close="conciliar-dialog" aria-label="Fechar">×</button></header>
+    <header><div><p class="eyebrow">CONCILIAÇÃO MANUAL</p><h2>Escolher a parcela</h2></div><button type="button" data-close="conciliar-dialog" aria-label="Fechar">×</button></header>
     <input name="transacao_id" type="hidden">
-    <label><span>ID da parcela financeira</span><input name="parcela_id" type="number" min="1" required></label>
-    <p class="finance-dialog-help">O valor da parcela precisa ser exatamente igual ao da transação para confirmar.</p>
+    <p id="conciliar-resumo" class="finance-dialog-help"></p>
+    <p id="conciliar-ambigua" class="finance-dialog-help conc-alerta" hidden>Mais de uma parcela paga tem este mesmo valor e data próxima. Confira cliente ou fornecedor antes de escolher.</p>
+    <fieldset id="conciliar-sugestoes" class="conc-sugestoes"><legend>Parcelas pagas parecidas com esta transação</legend><div id="conciliar-lista"></div></fieldset>
+    <details class="conc-outro"><summary>Informar outra parcela pelo ID</summary><label><span>ID da parcela financeira</span><input name="parcela_id" type="number" min="1"></label></details>
+    <p class="finance-dialog-help">A conciliação exige valor idêntico. Parcela com valor diferente aparece apenas como referência: corrija a baixa antes.</p>
     <footer><button class="secondary-button" type="button" data-close="conciliar-dialog">Cancelar</button><button class="primary-button" type="submit">Conciliar</button></footer>
+  </form></dialog>
+
+  <dialog id="motivo-dialog" class="finance-dialog compact"><form id="motivo-form">
+    <header><div><p class="eyebrow" id="motivo-eyebrow">AÇÃO</p><h2 id="motivo-titulo">Informe o motivo</h2></div><button type="button" data-close="motivo-dialog" aria-label="Fechar">×</button></header>
+    <input name="transacao_id" type="hidden"><input name="acao" type="hidden">
+    <p id="motivo-ajuda" class="finance-dialog-help"></p>
+    <label><span>Motivo</span><input name="motivo" maxlength="300" required autocomplete="off"></label>
+    <footer><button class="secondary-button" type="button" data-close="motivo-dialog">Cancelar</button><button class="primary-button" type="submit" id="motivo-confirmar">Confirmar</button></footer>
   </form></dialog>
 </body></html>

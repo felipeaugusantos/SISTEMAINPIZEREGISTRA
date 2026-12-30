@@ -134,3 +134,26 @@ def test_previa_endpoint_valida_permissao_e_arquivo() -> None:
     assert ok.status_code == 200
     assert (corpo["formato"], corpo["total"], corpo["novas"], corpo["ja_importado"]) == ("csv", 1, 1, None)
     assert corpo["amostra"][0]["descricao"] == "PIX" and corpo["inicio"] == "2026-10-05"
+
+
+def test_mesmo_valor_com_precisoes_diferentes_gera_o_mesmo_identificador() -> None:
+    ids = {
+        parsear_csv(f"Data;Descrição;Valor\n01/10/2026;Café;{valor}\n").transacoes[0].fitid
+        for valor in ("100", "100,0", "100,00", "100.00")
+    }
+    assert len(ids) == 1
+    r = parsear_csv("Data;Descrição;Valor\n01/10/2026;Café;100\n01/10/2026;Café;100,00\n")
+    assert len({t.fitid for t in r.transacoes}) == 2  # a segunda é outra ocorrência, não a mesma linha
+
+
+def test_separador_e_validado_pelo_cabecalho_mesmo_com_virgulas_nos_dados() -> None:
+    texto = (
+        "Data;Descrição;Valor\n"
+        "01/10/2026;Pagamento loja, filial, centro, SP;10,00\n"
+        "02/10/2026;Pagamento loja, filial, centro, SP;20,00\n"
+    )
+    r = parsear_csv(texto)
+    assert [t.valor for t in r.transacoes] == [D("10.00"), D("20.00")]
+    assert r.transacoes[0].descricao == "Pagamento loja, filial, centro, SP"
+    # CSV separado por vírgula continua funcionando
+    assert parsear_csv('Data,Descrição,Valor\n01/10/2026,Café,"-10,00"\n').transacoes[0].valor == D("-10.00")

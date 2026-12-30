@@ -110,16 +110,17 @@ def decodificar(conteudo: bytes) -> str:
         return conteudo.decode("latin-1")
 
 
-def _separador(linhas: list[str]) -> str:
+def _separadores(linhas: list[str]) -> list[str]:
+    """Separadores candidatos, do mais provável ao menos. A pontuação é só um palpite: pontuação
+    dentro dos dados (vírgula decimal, vírgula na descrição) pode enganar, então quem decide é o
+    cabeçalho reconhecido em ``parsear_csv``."""
     amostra = [linha for linha in linhas[:LINHAS_PROCURANDO_CABECALHO] if linha.strip()]
-    melhor, pontos = ";", 0
+    pontos = {}
     for candidato in (";", "\t", ","):
         contagens = [linha.count(candidato) for linha in amostra]
         # O separador de verdade aparece em várias linhas; vírgula decimal aparece quase só nos valores.
-        total = sum(1 for c in contagens if c >= 1) * max(contagens, default=0)
-        if total > pontos:
-            melhor, pontos = candidato, total
-    return melhor
+        pontos[candidato] = sum(1 for c in contagens if c >= 1) * max(contagens, default=0)
+    return sorted(pontos, key=lambda c: -pontos[c])
 
 
 def _coluna(cabecalho: str) -> str | None:
@@ -195,30 +196,31 @@ def _identificador(data: date, valor: Decimal, descricao: str, documento: str, o
     return "csv-" + hashlib.sha256(chave.encode()).hexdigest()[:32]
 
 
+def _localizar_cabecalho(texto: str, linhas: list[str]) -> tuple[int, dict[str, int], list[list[str]]]:
+    """Primeiro separador (em ordem de probabilidade) com o qual o cabeçalho é reconhecido."""
+    for separador in _separadores(linhas):
+        registros = list(csv.reader(io.StringIO(texto), delimiter=separador))
+        for indice, registro in enumerate(registros[:LINHAS_PROCURANDO_CABECALHO]):
+            mapa: dict[str, int] = {}
+            for posicao, celula in enumerate(registro):
+                chave = _coluna(celula)
+                if chave and chave not in mapa:
+                    mapa[chave] = posicao
+            tem_valor = "valor" in mapa or "credito" in mapa or "debito" in mapa
+            if "data" in mapa and tem_valor:
+                return indice, mapa, registros
+    raise CsvInvalidoError(
+        "Não encontrei o cabeçalho do extrato. A primeira linha de dados precisa ter colunas como "
+        "Data, Descrição (ou Histórico) e Valor (ou Crédito e Débito)."
+    )
+
+
 def parsear_csv(conteudo: bytes | str) -> ResultadoCsv:
     texto = decodificar(conteudo) if isinstance(conteudo, bytes) else conteudo
     linhas = texto.splitlines()
     if not any(linha.strip() for linha in linhas):
         raise CsvInvalidoError("O arquivo está vazio.")
-    separador = _separador(linhas)
-    registros = list(csv.reader(io.StringIO(texto), delimiter=separador))
-
-    indice_cabecalho, colunas = None, {}
-    for indice, registro in enumerate(registros[:LINHAS_PROCURANDO_CABECALHO]):
-        mapa: dict[str, int] = {}
-        for posicao, celula in enumerate(registro):
-            chave = _coluna(celula)
-            if chave and chave not in mapa:
-                mapa[chave] = posicao
-        tem_valor = "valor" in mapa or ("credito" in mapa and "debito" in mapa) or "credito" in mapa or "debito" in mapa
-        if "data" in mapa and tem_valor:
-            indice_cabecalho, colunas = indice, mapa
-            break
-    if indice_cabecalho is None:
-        raise CsvInvalidoError(
-            "Não encontrei o cabeçalho do extrato. A primeira linha de dados precisa ter colunas como "
-            "Data, Descrição (ou Histórico) e Valor (ou Crédito e Débito)."
-        )
+    indice_cabecalho, colunas, registros = _localizar_cabecalho(texto, linhas)
 
     resultado = ResultadoCsv(transacoes=[])
     vistos: dict[str, int] = {}
@@ -252,6 +254,7 @@ def parsear_csv(conteudo: bytes | str) -> ResultadoCsv:
                 valor = abs(credito) - abs(debito)
             if valor == 0:
                 raise ValueError("valor zero")
+            valor = valor.quantize(Decimal("0.01"))  # 100, 100,0 e 100,00 geram o mesmo identificador
         except ValueError as exc:
             resultado.erros.append((numero, str(exc)))
             continue

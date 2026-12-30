@@ -62,3 +62,13 @@
 [data-admin-section="overview"] .section-toggle { flex: none; padding: 6px 12px; border: 1px solid var(--zr-line); border-radius: 999px; background: #fff; color: var(--zr-green-dark); font: inherit; font-size: .78rem; font-weight: 600; cursor: pointer; }
 [data-admin-section="overview"] .section-toggle:hover { background: var(--zr-mint); }
 [data-admin-section="overview"] .section-toggle:focus-visible { outline: 2px solid var(--zr-green); outline-offset: 2px; }
+
+/* Só layout e acessibilidade, sem mudar cores. */
+[data-admin-section="overview"] :is(.status-message:empty, .status-message[hidden]) { display: none; }
+[data-admin-section="overview"] .notif-button { flex: none; padding: 0; }
+[data-admin-section="overview"] .notif-button svg { flex: none; }
+[data-admin-section="overview"] .rpi-run-status + small { white-space: normal; overflow-wrap: anywhere; }
+[data-admin-section="overview"] .zr-so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 560px) { [data-admin-section="overview"] .funil-tiles { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) { [data-admin-section="overview"] table.funil-table .salvar-meta { min-height: 44px; } }
+[data-admin-section="overview"] .system-live i[hidden] { display: none; }

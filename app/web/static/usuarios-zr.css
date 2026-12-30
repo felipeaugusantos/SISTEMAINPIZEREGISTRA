@@ -18,7 +18,18 @@
 [data-admin-section="users"] .user-fields .req::after { color: var(--zr-danger); }
 /* Campos */
 [data-admin-section="users"] :is(input, select, textarea) { border-color: var(--zr-line); }
-[data-admin-section="users"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="users"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 2px var(--zr-green); outline: 0; }
 /* Botões */
 [data-admin-section="users"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 [data-admin-section="users"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }
+
+/* Só layout: e-mail longo quebra dentro do cartão, botões cabem em 320px e a
+   matriz de permissões não cria uma segunda rolagem no celular. */
+[data-admin-section="users"] .user-row > div { min-width: 0; overflow-wrap: anywhere; }
+[data-admin-section="users"] #users-list button { overflow-wrap: normal; }
+@media (max-width: 980px) {
+  [data-admin-section="users"] .user-row > div:last-child { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  [data-admin-section="users"] .permission-matrix { flex: none; min-height: 0; overflow: visible; }
+}

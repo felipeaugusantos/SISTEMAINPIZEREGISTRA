@@ -29,7 +29,7 @@
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
               <span id="notif-badge" class="notif-badge" hidden>0</span>
             </button>
-            <div id="notif-panel" class="notif-panel" hidden role="dialog" aria-label="Notificações pendentes">
+            <div id="notif-panel" class="notif-panel" tabindex="-1" hidden role="dialog" aria-label="Notificações pendentes">
               <header><h3>Notificações</h3><span id="notif-count">—</span></header>
               <ul id="notif-list" class="notif-list"></ul>
               <footer class="notif-panel-footer"><a href="/admin/notificacoes">Ver todas as notificações</a></footer>
@@ -119,6 +119,7 @@
           <div><p class="eyebrow">Resumo executivo</p><h2>Panorama das rotinas</h2></div>
           <span>Consolidado por módulo</span>
         </header>
+        <div id="exec-message" class="status-message" role="status" hidden></div>
         <div id="exec-grid" class="exec-grid"></div>
       </section>
 
@@ -148,7 +149,7 @@
           <div><p class="eyebrow">Dados oficiais</p><h2>Atualização da RPI</h2></div>
           <div class="rpi-monitor-actions">
             <span id="rpi-status-badge" class="rpi-status-badge cinza">Carregando</span>
-            <button id="rpi-sync-now" class="secondary-button" type="button">Verificar agora</button>
+            <button id="rpi-sync-now" class="secondary-button" type="button" hidden>Verificar agora</button>
           </div>
         </header>
 
@@ -160,7 +161,7 @@
             <div><span>Execução atual</span><strong id="rpi-current-title">—</strong></div>
             <b id="rpi-current-progress">0%</b>
           </div>
-          <div class="rpi-progress" aria-label="Progresso da sincronização"><i id="rpi-progress-bar"></i></div>
+          <div class="rpi-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Progresso da sincronização"><i id="rpi-progress-bar"></i></div>
           <p id="rpi-current-message">Preparando atualização…</p>
           <div class="rpi-count-grid">
             <span><b id="rpi-count-editions">0</b> edições</span>

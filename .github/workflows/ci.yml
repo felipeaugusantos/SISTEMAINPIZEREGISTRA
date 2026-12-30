@@ -56,6 +56,13 @@ jobs:
       # pipeline. Agora sao GATE: reprovam o merge em qualquer vulnerabilidade
       # com correcao conhecida. O backlog de 08/10/2026 (mako/pypdf/urllib3) ja
       # foi atualizado no uv.lock, entao nao ha allowlist.
+      #
+      # Excecao unica e temporaria: GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, estouro de
+      # inteiro em ImageMath no INT32_MIN // -1). Ainda nao ha versao corrigida e o
+      # app nao usa ImageMath (so abre, converte e redimensiona imagens). Remover
+      # a exclusao assim que o Pillow publicar a correcao.
+      - name: Auditoria de dependencias Python (pip-audit)
+        run: uvx pip-audit --strict --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r <(uv export --frozen --no-hashes --no-dev)
       # Reprova so em vulnerabilidade alta ou critica no JavaScript (producao).
       - name: Auditoria de dependencias JavaScript (npm audit)
         run: npm audit --omit=dev --audit-level=high
@@ -87,7 +94,16 @@ jobs:
       - name: Install E2E browser
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          # O runner traz o repositorio apt da Microsoft, que as vezes responde 403 e
+          # derruba o `apt-get update`; o Chromium nao depende dele. Alem de remove-lo,
+          # repete a instalacao para absorver falhas transitorias de rede.
+          sudo rm -f /etc/apt/sources.list.d/microsoft*
+          for tentativa in 1 2 3; do
+            if npx playwright install --with-deps chromium; then exit 0; fi
+            echo "Instalacao do navegador falhou (tentativa $tentativa/3)"
+            sleep 20
+          done
+          exit 1
       - name: Test shared frontend components (mocked APIs)
         run: npm run test:frontend
       - name: Start application for E2E
@@ -125,8 +141,3 @@ jobs:
           THEN RAISE EXCEPTION 'inpi_app possui BYPASSRLS'; END IF; END \$\$;"
       - name: Build production image
         run: docker build -t ze-registra-inpi:ci .
-      # Fica no fim para um alerta sem correcao disponivel nao impedir testes,
-      # E2E, RLS e build. Continua sendo gate: reprova o job do mesmo jeito.
-      - name: Auditoria de dependencias Python (pip-audit)
-        if: ${{ !cancelled() }}
-        run: uvx pip-audit --strict -r <(uv export --frozen --no-hashes --no-dev)

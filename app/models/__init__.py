@@ -39,12 +39,14 @@ from app.models.financeiro import ApontamentoHoras as ApontamentoHoras
 from app.models.financeiro import CategoriaFinanceira as CategoriaFinanceira
 from app.models.financeiro import CentroCustoFinanceiro as CentroCustoFinanceiro
 from app.models.financeiro import ComissaoFinanceira as ComissaoFinanceira
+from app.models.financeiro import ContaFinanceira as ContaFinanceira
 from app.models.financeiro import ContratacaoServico as ContratacaoServico
 from app.models.financeiro import DepartamentoFinanceiro as DepartamentoFinanceiro
 from app.models.financeiro import ExtratoBancario as ExtratoBancario
 from app.models.financeiro import FormaPagamentoFinanceira as FormaPagamentoFinanceira
 from app.models.financeiro import HistoricoFinanceiro as HistoricoFinanceiro
 from app.models.financeiro import LancamentoFinanceiro as LancamentoFinanceiro
+from app.models.financeiro import MovimentoContaFinanceira as MovimentoContaFinanceira
 from app.models.financeiro import NotaFiscalServico as NotaFiscalServico
 from app.models.financeiro import ParcelaFinanceira as ParcelaFinanceira
 from app.models.financeiro import PlanoContas as PlanoContas

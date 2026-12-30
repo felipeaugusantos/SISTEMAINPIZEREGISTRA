@@ -64,6 +64,55 @@ class FormaPagamentoFinanceira(Base):
     )
 
 
+class ContaFinanceira(Base):
+    """Conta onde o dinheiro da organização está (conta corrente, caixa, poupança...).
+
+    O saldo não é gravado: é calculado a partir do ``saldo_inicial`` na ``data_saldo_inicial``,
+    das baixas de parcelas feitas nesta conta (recebimento soma, pagamento subtrai) e dos
+    movimentos de transferência e ajuste (ver ``app/api/financeiro/contas.py``). Assim um
+    estorno de baixa corrige o saldo sozinho. A conta não é apagada, só desativada."""
+
+    __tablename__ = "contas_financeiras"
+    __table_args__ = (
+        UniqueConstraint("organizacao_id", "nome", name="uq_conta_financeira_org_nome"),
+        CheckConstraint(
+            "tipo IN ('corrente','poupanca','caixa','investimento','outra')", name="ck_conta_financeira_tipo"
+        ),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    organizacao_id: Mapped[int] = mapped_column(ForeignKey("organizacoes.id", ondelete="CASCADE"), index=True)
+    nome: Mapped[str] = mapped_column(String(80))
+    tipo: Mapped[str] = mapped_column(String(20), default="corrente")
+    saldo_inicial: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    data_saldo_inicial: Mapped[date] = mapped_column(Date)
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    criado_por: Mapped[str] = mapped_column(String(254))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MovimentoContaFinanceira(Base):
+    """Movimento de uma conta que não vem de baixa de parcela: transferência entre contas
+    (duas linhas com o mesmo ``transferencia_id``, uma negativa e outra positiva) ou ajuste
+    de saldo (uma linha, com motivo). ``valor`` tem sinal: positivo entra, negativo sai."""
+
+    __tablename__ = "movimentos_conta_financeira"
+    __table_args__ = (
+        CheckConstraint("valor <> 0", name="ck_movimento_conta_valor_nao_zero"),
+        CheckConstraint("tipo IN ('transferencia','ajuste')", name="ck_movimento_conta_tipo"),
+        Index("ix_movimento_conta_conta_data", "conta_id", "data"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    organizacao_id: Mapped[int] = mapped_column(ForeignKey("organizacoes.id", ondelete="CASCADE"), index=True)
+    conta_id: Mapped[int] = mapped_column(ForeignKey("contas_financeiras.id", ondelete="CASCADE"))
+    data: Mapped[date] = mapped_column(Date)
+    valor: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    tipo: Mapped[str] = mapped_column(String(20))
+    transferencia_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    descricao: Mapped[str] = mapped_column(String(240))
+    criado_por: Mapped[str] = mapped_column(String(254))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class DepartamentoFinanceiro(Base):
     __tablename__ = "departamentos_financeiros"
     __table_args__ = (UniqueConstraint("organizacao_id", "codigo", name="uq_departamento_financeiro_org"),)
@@ -367,6 +416,10 @@ class ParcelaFinanceira(Base):
     valor_pago: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     status: Mapped[str] = mapped_column(String(20), default="aberta", index=True)
     pago_em: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    # Conta onde a baixa foi feita; nula em baixas anteriores às contas e nas feitas sem escolher conta.
+    conta_id: Mapped[int | None] = mapped_column(
+        ForeignKey("contas_financeiras.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     forma_pagamento_id: Mapped[int | None] = mapped_column(
         ForeignKey("formas_pagamento_financeiras.id", ondelete="SET NULL"),
         nullable=True,

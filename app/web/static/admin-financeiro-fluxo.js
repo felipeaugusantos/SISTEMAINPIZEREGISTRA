@@ -18,6 +18,13 @@ const dinheiro = (valor) => moeda.format(Number(valor));
 const dia = (iso) => dataCurta.format(new Date(`${iso}T00:00:00Z`));
 const periodo = (p) => (p.inicio === p.fim ? dia(p.inicio) : `${dia(p.inicio)} a ${dia(p.fim)}`);
 
+// De onde veio o saldo de partida. Resposta sem o campo (versão antiga) conta como informado.
+function origemSaldo(r) {
+  if (r.saldo_origem !== "contas") return "Informado por você";
+  const n = Number(r.contas_consideradas) || 0;
+  return `Soma de ${n} conta${n === 1 ? "" : "s"} cadastrada${n === 1 ? "" : "s"}`;
+}
+
 function aviso(texto, tipo = "error") {
   msg.hidden = !texto;
   msg.textContent = texto || "";
@@ -27,7 +34,7 @@ function aviso(texto, tipo = "error") {
 // "1.234,56" -> "1234.56"; devolve null quando o texto não é um valor válido.
 function lerValor(texto) {
   const limpo = String(texto || "").trim().replace(/\s|R\$/g, "").replace(/\./g, "").replace(",", ".");
-  if (limpo === "") return "0";
+  if (limpo === "") return "";  // em branco: o servidor usa o saldo das contas cadastradas
   return /^-?\d+(\.\d{1,2})?$/.test(limpo) ? limpo : null;
 }
 
@@ -39,7 +46,6 @@ async function carregar() {
     return;
   }
   const parametros = new URLSearchParams({
-    saldo_inicial: saldo,
     dias: dados.dias,
     agrupamento: dados.agrupamento,
     atraso_dias: dados.atraso_dias,
@@ -47,6 +53,7 @@ async function carregar() {
     antecipacao_dias: dados.antecipacao_dias,
     aumento_pct: dados.aumento_pct,
   });
+  if (saldo !== "") parametros.set("saldo_inicial", saldo);
   aviso("Calculando a projeção...", "info");
   try {
     const resposta = await fetch(`/v1/admin/financeiro/fluxo-caixa?${parametros}`);
@@ -69,7 +76,7 @@ function desenhar() {
   const menor = base.menor_saldo;
   const negativo = Number(menor.valor) < 0;
   document.querySelector("#fluxo-metricas").innerHTML = `
-    <article><span>Saldo de partida</span><strong>${dinheiro(ultimo.saldo_inicial)}</strong><small>Informado por você</small></article>
+    <article><span>Saldo de partida</span><strong>${dinheiro(ultimo.saldo_inicial)}</strong><small>${origemSaldo(ultimo)}</small></article>
     <article class="receivable"><span>A receber na janela</span><strong>${dinheiro(totais.entradas)}</strong><small>Próximos ${ultimo.dias} dias</small></article>
     <article class="payable"><span>A pagar na janela</span><strong>${dinheiro(totais.saidas)}</strong><small>Próximos ${ultimo.dias} dias</small></article>
     <article><span>Saldo em ${dia(ultimo.fim)}</span><strong>${dinheiro(totais.saldo_final)}</strong><small>Cenário base</small></article>
@@ -160,7 +167,8 @@ async function carregarRealizado() {
   if (!dados.inicio || !dados.fim) { avisoRealizado("Informe as datas inicial e final."); return; }
   avisoRealizado("Consultando o realizado...", "info");
   try {
-    const parametros = new URLSearchParams({ inicio: dados.inicio, fim: dados.fim, agrupamento: dados.agrupamento, saldo_inicial: saldo });
+    const parametros = new URLSearchParams({ inicio: dados.inicio, fim: dados.fim, agrupamento: dados.agrupamento });
+    if (saldo !== "") parametros.set("saldo_inicial", saldo);
     const resposta = await fetch(`/v1/admin/financeiro/fluxo-caixa/realizado?${parametros}`);
     const corpo = await resposta.json().catch(() => ({}));
     if (!resposta.ok) throw new Error((Array.isArray(corpo.detail) ? "Revise os valores informados." : corpo.detail) || "Não foi possível consultar o realizado.");
@@ -178,7 +186,7 @@ function desenharRealizado(r) {
     <article class="receivable"><span>Recebido</span><strong>${dinheiro(t.entradas)}</strong><small>${r.quantidade.receber} baixa(s)</small></article>
     <article class="payable"><span>Pago</span><strong>${dinheiro(t.saidas)}</strong><small>${r.quantidade.pagar} baixa(s)</small></article>
     <article class="${resultado < 0 ? "danger" : ""}"><span>Resultado do período</span><strong>${dinheiro(t.liquido)}</strong><small>${resultado < 0 ? "Pagou mais do que recebeu" : "Recebeu mais do que pagou"}</small></article>
-    <article><span>Saldo em ${dia(r.fim)}</span><strong>${dinheiro(t.saldo_final)}</strong><small>Parte de ${dinheiro(r.saldo_inicial)}</small></article>`;
+    <article><span>Saldo em ${dia(r.fim)}</span><strong>${dinheiro(t.saldo_final)}</strong><small>Parte de ${dinheiro(r.saldo_inicial)} · ${origemSaldo(r)}${Number(t.outras_variacoes) ? ` · ${dinheiro(t.outras_variacoes)} em ajustes, transferências e saldos iniciais` : ""}</small></article>`;
 
   const L = 880, A = 300, esq = 96, dir = 16, topo = 14, baixo = 34;
   const n = r.periodos.length;

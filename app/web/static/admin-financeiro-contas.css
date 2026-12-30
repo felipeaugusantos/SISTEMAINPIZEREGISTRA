@@ -1,0 +1,16 @@
+.contas-periodo{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end;margin-bottom:10px}
+.contas-periodo label{display:grid;gap:6px}
+.contas-periodo label span{font-size:.72rem;font-weight:800;color:#33473c}
+.contas-acoes{display:flex;flex-wrap:wrap;gap:6px}
+.contas-acoes button{padding:6px 10px;font-size:.8rem}
+.finance-table td.negativo{color:#a02a20;font-weight:800}
+.finance-table tr.inativa td,.finance-table tr.inativa th{color:#4d5f55}
+.contas-selo{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8f0ea;color:#1f4a35;font-size:.75rem;font-weight:800}
+.contas-selo.inativa{background:#ececec;color:#4d5f55}
+#extrato-dialog{width:min(760px,96vw)}
+#extrato-dialog td.num,#extrato-dialog th.num{white-space:nowrap}
+@media(max-width:560px){.contas-periodo{grid-template-columns:1fr}}
+.finance-table tbody th{padding:10px;border-bottom:1px solid #e6eae7;background:none;font-size:.85rem;font-weight:700;letter-spacing:0;text-transform:none;color:#1d2b23;text-align:left}
+.admin-body .finance-table tbody th{background:transparent;color:#1d2b23}
+.fluxo-caption{text-align:left;padding:0 0 8px;color:#4d5f55;font-size:.8rem}
+.finance-table td.num{white-space:nowrap}

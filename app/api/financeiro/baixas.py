@@ -16,6 +16,7 @@ from app.api.financeiro.comum import (
     _forma_pagamento,
     _registrar_historico,
 )
+from app.api.financeiro.contas import conta_ativa
 from app.api.financeiro.schemas import BaixaCreate, Justificativa
 from app.api.leads_propostas import sincronizar_pagamento_proposta_por_id
 from app.auth import UsuarioAutenticado, hash_ip
@@ -175,6 +176,16 @@ async def baixar(
     if dados.valor_pago != Decimal(parcela.valor):
         raise HTTPException(422, "Neste MVP, a baixa deve usar o valor integral da parcela")
     forma = await _forma_pagamento(session, usuario, dados.forma_pagamento_id)
+    conta = None
+    if dados.conta_id is not None:
+        conta = await conta_ativa(session, usuario.organizacao_id, dados.conta_id)
+        if dados.pago_em < conta.data_saldo_inicial:
+            raise HTTPException(
+                422,
+                f"A data da baixa é anterior ao saldo inicial da conta {conta.nome} "
+                f"({conta.data_saldo_inicial:%d/%m/%Y}) e não entraria no saldo",
+            )
+    parcela.conta_id = conta.id if conta else None
     parcela.valor_pago, parcela.pago_em, parcela.forma_pagamento = (
         dados.valor_pago,
         dados.pago_em,
@@ -200,7 +211,7 @@ async def baixar(
         usuario,
         "baixar_parcela",
         f"parcela-financeira:{parcela.id}",
-        {"valor": str(dados.valor_pago), "data": str(dados.pago_em)},
+        {"valor": str(dados.valor_pago), "data": str(dados.pago_em), "conta_id": conta.id if conta else None},
     )
     _registrar_historico(
         session,
@@ -212,6 +223,7 @@ async def baixar(
             "valor": str(dados.valor_pago),
             "data": str(dados.pago_em),
             "forma_pagamento": forma.nome,
+            "conta": conta.nome if conta else None,
             "observacoes": dados.observacoes,
         },
         parcela.id,
@@ -233,8 +245,10 @@ async def estornar(
         raise HTTPException(409, "Somente parcelas pagas podem ser estornadas")
     anterior = str(parcela.valor_pago)
     forma_anterior = parcela.forma_pagamento
+    conta_anterior = parcela.conta_id
     parcela.valor_pago, parcela.pago_em, parcela.forma_pagamento = Decimal(0), None, None
     parcela.forma_pagamento_id = None
+    parcela.conta_id = None
     parcela.observacoes_baixa, parcela.status = None, "aberta"
     await _atualizar_status(parcela.lancamento)
     await _cancelar_comissao_da_parcela(session, parcela.id)
@@ -246,7 +260,7 @@ async def estornar(
         usuario,
         "estornar_baixa",
         f"parcela-financeira:{parcela.id}",
-        {"valor_anterior": anterior, "motivo": dados.motivo},
+        {"valor_anterior": anterior, "motivo": dados.motivo, "conta_id": conta_anterior},
     )
     _registrar_historico(
         session,

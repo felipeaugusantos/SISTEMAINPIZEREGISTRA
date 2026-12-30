@@ -87,6 +87,7 @@ from app.api.financeiro.contabil import (  # noqa: F401
     semear_plano_contas_padrao,
 )
 from app.api.financeiro.contabil import router as _router_contabil
+from app.api.financeiro.contas import router as _router_contas
 from app.api.financeiro.fluxo_caixa import router as _router_fluxo_caixa
 from app.api.financeiro.importacao import (  # noqa: F401
     COLUNAS_CATEGORIA_LANCTO,
@@ -149,4 +150,5 @@ router.include_router(_router_baixas)
 router.include_router(_router_consultas)
 router.include_router(_router_analises)
 router.include_router(_router_fluxo_caixa)
+router.include_router(_router_contas)
 router.include_router(_router_comissoes)

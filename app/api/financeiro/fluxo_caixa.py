@@ -3,12 +3,13 @@
 O realizado (``/fluxo-caixa/realizado``) soma o que foi efetivamente baixado: parcelas
 pagas de lançamentos não cancelados, na data do pagamento (``pago_em``), com o valor pago.
 Estorno devolve a parcela a "aberta" e some do realizado. Recebimentos são as entradas e
-pagamentos as saídas; o saldo parte do saldo informado para o início do período.
+pagamentos as saídas; o saldo parte do saldo informado para o início do período ou, se não
+for informado, da soma dos saldos das contas financeiras ativas naquele dia.
 
 Projetado (a partir de hoje):
 
-A projeção parte de um saldo informado pela pessoa (o sistema ainda não guarda
-saldo de contas bancárias) e soma, dia a dia, o que ainda está pendente:
+A projeção parte do saldo informado pela pessoa ou, se não for informado, da soma dos
+saldos atuais das contas financeiras ativas (zero se ainda não há contas) e soma, dia a dia, o que ainda está pendente:
 
     saldo(d) = saldo_inicial + pendente a receber (data <= d) - pendente a pagar (data <= d)
 
@@ -30,9 +31,10 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.financeiro.comum import PREFIXO_FINANCEIRO, SessionDep, ViewDep
+from app.api.financeiro.contas import _contas_da_organizacao, soma_saldos, variacoes_das_contas
 from app.datas import hoje_brasil
 from app.models import LancamentoFinanceiro, ParcelaFinanceira
 
@@ -199,9 +201,26 @@ def projetar(
 Baixa = tuple[str, date, Decimal]
 
 
-def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupamento, saldo_inicial: Decimal) -> dict:
-    """Fluxo de caixa realizado: entradas e saídas efetivas por período, com saldo acumulado."""
+def realizar(
+    baixas: list[Baixa],
+    inicio: date,
+    fim: date,
+    agrupamento: Agrupamento,
+    saldo_inicial: Decimal,
+    variacoes: list[tuple[date, Decimal]] | None = None,
+) -> dict:
+    """Fluxo de caixa realizado: entradas e saídas efetivas por período, com saldo acumulado.
+
+    ``variacoes`` são mudanças de saldo que não são baixas (saldo inicial de conta aberta no
+    período, ajustes, transferências): entram no saldo acumulado, não em entradas nem saídas.
+    """
     janela = periodos(inicio, fim, agrupamento)
+    outras = [Decimal(0)] * len(janela)
+    for data, valor in variacoes or []:
+        for indice, (de, ate) in enumerate(janela):
+            if de <= data <= ate:
+                outras[indice] += valor
+                break
     entradas = [Decimal(0)] * len(janela)
     saidas = [Decimal(0)] * len(janela)
     quantidade = {"receber": 0, "pagar": 0}
@@ -219,8 +238,8 @@ def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupame
 
     saldo = saldo_inicial
     linhas = []
-    for (de, ate), entrada, saida in zip(janela, entradas, saidas, strict=True):
-        saldo += entrada - saida
+    for (de, ate), entrada, saida, outra in zip(janela, entradas, saidas, outras, strict=True):
+        saldo += entrada - saida + outra
         linhas.append(
             {
                 "inicio": de,
@@ -228,6 +247,7 @@ def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupame
                 "entradas": entrada,
                 "saidas": saida,
                 "liquido": entrada - saida,
+                "outras_variacoes": outra,
                 "saldo_final": saldo,
                 "negativo": saldo < 0,
             }
@@ -244,6 +264,7 @@ def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupame
             "entradas": total_entradas,
             "saidas": total_saidas,
             "liquido": total_entradas - total_saidas,
+            "outras_variacoes": sum(outras, Decimal(0)),
             "saldo_final": saldo,
         },
     }
@@ -257,8 +278,8 @@ async def obter_fluxo_caixa_realizado(
     fim: date | None = None,
     agrupamento: Agrupamento = "semana",
     saldo_inicial: Annotated[
-        Decimal, Query(ge=-LIMITE_VALOR, le=LIMITE_VALOR, max_digits=15, decimal_places=2)
-    ] = Decimal(0),
+        Decimal | None, Query(ge=-LIMITE_VALOR, le=LIMITE_VALOR, max_digits=15, decimal_places=2)
+    ] = None,
 ) -> dict:
     hoje = hoje_brasil()
     fim = fim or hoje
@@ -283,7 +304,34 @@ async def obter_fluxo_caixa_realizado(
         )
     ).all()
     baixas = [(tipo, pago_em, Decimal(valor)) for tipo, pago_em, valor in linhas if valor is not None]
-    return realizar(baixas, inicio, fim, agrupamento, saldo_inicial)
+    origem, contas, sem_conta = "informado", 0, None
+    if saldo_inicial is None:
+        # Saldo das contas no dia anterior ao início do período.
+        saldo_inicial, contas = await soma_saldos(session, usuario.organizacao_id, inicio - timedelta(days=1))
+        origem = "contas" if contas else "informado"
+        if contas:
+            quantidade, valor = (
+                await session.execute(
+                    select(func.count(ParcelaFinanceira.id), func.coalesce(func.sum(ParcelaFinanceira.valor_pago), 0))
+                    .join(LancamentoFinanceiro, LancamentoFinanceiro.id == ParcelaFinanceira.lancamento_id)
+                    .where(
+                        ParcelaFinanceira.organizacao_id == usuario.organizacao_id,
+                        LancamentoFinanceiro.status != "cancelado",
+                        ParcelaFinanceira.status == "paga",
+                        ParcelaFinanceira.conta_id.is_(None),
+                        ParcelaFinanceira.pago_em >= inicio,
+                        ParcelaFinanceira.pago_em <= fim,
+                    )
+                )
+            ).one()
+            sem_conta = {"quantidade": int(quantidade), "valor": Decimal(valor)}
+    variacoes = None
+    if origem == "contas":
+        ativas = await _contas_da_organizacao(session, usuario.organizacao_id, apenas_ativas=True)
+        variacoes = await variacoes_das_contas(session, usuario.organizacao_id, inicio, fim, ativas)
+    resultado = realizar(baixas, inicio, fim, agrupamento, saldo_inicial, variacoes)
+    resultado.update({"saldo_origem": origem, "contas_consideradas": contas, "baixas_sem_conta": sem_conta})
+    return resultado
 
 
 @router.get("/fluxo-caixa")
@@ -293,8 +341,8 @@ async def obter_fluxo_caixa(
     dias: Annotated[int, Query(ge=7, le=365)] = 30,
     agrupamento: Agrupamento = "semana",
     saldo_inicial: Annotated[
-        Decimal, Query(ge=-LIMITE_VALOR, le=LIMITE_VALOR, max_digits=15, decimal_places=2)
-    ] = Decimal(0),
+        Decimal | None, Query(ge=-LIMITE_VALOR, le=LIMITE_VALOR, max_digits=15, decimal_places=2)
+    ] = None,
     atraso_dias: Annotated[int, Query(ge=0, le=180)] = 15,
     reducao_pct: Annotated[Decimal, Query(ge=0, le=100, max_digits=5, decimal_places=2)] = Decimal(10),
     antecipacao_dias: Annotated[int, Query(ge=0, le=90)] = 7,
@@ -323,6 +371,12 @@ async def obter_fluxo_caixa(
     pendencias = [
         (tipo, vencimento, Decimal(pendente)) for tipo, vencimento, pendente in linhas if Decimal(pendente) > 0
     ]
-    return projetar(
+    origem, contas = "informado", 0
+    if saldo_inicial is None:
+        saldo_inicial, contas = await soma_saldos(session, usuario.organizacao_id, hoje)
+        origem = "contas" if contas else "informado"
+    resultado = projetar(
         pendencias, hoje, dias, agrupamento, saldo_inicial, atraso_dias, reducao_pct, antecipacao_dias, aumento_pct
     )
+    resultado.update({"saldo_origem": origem, "contas_consideradas": contas})
+    return resultado

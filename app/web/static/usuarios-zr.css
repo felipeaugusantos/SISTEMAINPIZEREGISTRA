@@ -18,7 +18,7 @@
 [data-admin-section="users"] .user-fields .req::after { color: var(--zr-danger); }
 /* Campos */
 [data-admin-section="users"] :is(input, select, textarea) { border-color: var(--zr-line); }
-[data-admin-section="users"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 3px rgb(0 135 61 / .2); outline: 0; }
+[data-admin-section="users"] :is(input, select, textarea):focus-visible { border-color: var(--zr-green); box-shadow: 0 0 0 2px var(--zr-green); outline: 0; }
 /* Botões */
 [data-admin-section="users"] .secondary-button { border-color: var(--zr-green); color: var(--zr-green); background: #fff; }
 [data-admin-section="users"] .secondary-button:hover:not(:disabled) { background: var(--zr-mint); }

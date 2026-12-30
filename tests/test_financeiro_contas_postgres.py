@@ -284,3 +284,56 @@ async def test_baixa_antes_do_saldo_inicial_e_recusada_e_sem_conta_nao_entra_no_
                 await transacao.rollback()
     finally:
         await engine.dispose()
+
+
+async def test_previsto_realizado_contra_o_banco(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.api.financeiro.fluxo_caixa as fluxo
+
+    monkeypatch.setattr(fluxo, "hoje_brasil", lambda: HOJE)
+    engine = create_async_engine(get_settings().database_url)
+    try:
+        async with engine.connect() as conexao:
+            transacao = await conexao.begin()
+            try:
+                org = (await conexao.execute(text("SELECT id FROM organizacoes ORDER BY id LIMIT 1"))).scalar_one()
+                usuario = await _usuario(conexao, org, "prev-real")
+                base = _sessao(conexao)
+                forma = FormaPagamentoFinanceira(organizacao_id=org, nome="PIX prev-real")
+                base.add(forma)
+                paga = await _parcela(base, org, "receber", "1000.00", "Honorários pagos")
+                await _parcela(base, org, "receber", "400.00", "Honorários vencidos")  # vence 10/10, não paga
+                saida = await _parcela(base, org, "pagar", "300.00", "Energia")
+                forma_id = forma.id
+                await baixar(
+                    paga,
+                    BaixaCreate(valor_pago=D("1000"), pago_em=date(2026, 10, 10), forma_pagamento_id=forma_id),
+                    _request(),
+                    _sessao(conexao),
+                    usuario,
+                )
+                await baixar(
+                    saida,
+                    BaixaCreate(valor_pago=D("300"), pago_em=date(2026, 10, 20), forma_pagamento_id=forma_id),
+                    _request(),
+                    _sessao(conexao),
+                    usuario,
+                )
+
+                r = await fluxo.obter_previsto_realizado(
+                    _sessao(conexao), usuario, date(2026, 10, 1), date(2026, 10, 31), "mes"
+                )
+                [mes] = r["periodos"]
+                # Os dados do banco de teste podem ter outras parcelas: confere o que criamos como mínimo.
+                assert mes["previsto_entradas"] >= D("1400") and mes["realizado_entradas"] >= D("1000")
+                assert mes["previsto_saidas"] >= D("300") and mes["realizado_saidas"] >= D("300")
+                assert r["vencido_em_aberto"]["receber"]["valor"] >= D("400")
+                assert r["vencido_em_aberto"]["receber"]["quantidade"] >= 1
+                # Período futuro: nada venceu ainda, então não há vencido em aberto.
+                futuro = await fluxo.obter_previsto_realizado(
+                    _sessao(conexao), usuario, date(2026, 12, 15), date(2026, 12, 31), "semana"
+                )
+                assert futuro["vencido_em_aberto"]["pagar"]["quantidade"] == 0
+            finally:
+                await transacao.rollback()
+    finally:
+        await engine.dispose()

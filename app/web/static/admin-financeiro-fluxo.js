@@ -153,6 +153,7 @@ const msgRealizado = document.querySelector("#realizado-message");
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const COR_ENTRADA = "#1f6f4a";
 const COR_SAIDA = "#a02a20";
+const COR_PREVISTO = "#1d5fa3";
 
 function avisoRealizado(texto, tipo = "error") {
   msgRealizado.hidden = !texto;
@@ -219,7 +220,82 @@ function desenharRealizado(r) {
 })();
 formRealizado.addEventListener("submit", (evento) => { evento.preventDefault(); carregarRealizado(); });
 
+// ---- Previsto x realizado: vencimentos do período contra o que foi baixado nele ----
+const formPr = document.querySelector("#pr-form");
+const msgPr = document.querySelector("#pr-message");
+let prSeq = 0;
+
+function avisoPr(texto, tipo = "error") {
+  msgPr.hidden = !texto;
+  msgPr.textContent = texto || "";
+  msgPr.className = `status-message ${tipo}`;
+}
+
+const pct = (v) => (v === null || v === undefined ? "sem previsto" : `${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}% do previsto`);
+
+async function carregarPr() {
+  const seq = ++prSeq;
+  const dados = Object.fromEntries(new FormData(formPr));
+  if (!dados.inicio || !dados.fim) { avisoPr("Informe as datas inicial e final."); return; }
+  avisoPr("Comparando previsto e realizado...", "info");
+  try {
+    const resposta = await fetch(`/v1/admin/financeiro/fluxo-caixa/previsto-realizado?${new URLSearchParams(dados)}`);
+    const corpo = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error((Array.isArray(corpo.detail) ? "Revise os valores informados." : corpo.detail) || "Não foi possível comparar o período.");
+    if (seq !== prSeq) return;  // resposta de uma consulta antiga
+    avisoPr("");
+    desenharPr(corpo);
+  } catch (erro) {
+    if (seq === prSeq) avisoPr(erro.message || "Não foi possível comparar o período.");
+  }
+}
+
+function desenharPr(r) {
+  const t = r.totais;
+  const dif = Number(t.diferenca);
+  const aberto = r.vencido_em_aberto || { receber: { quantidade: 0, valor: "0" }, pagar: { quantidade: 0, valor: "0" } };
+  document.querySelector("#pr-metricas").innerHTML = `
+    <article class="receivable"><span>Entradas</span><strong>${dinheiro(t.realizado_entradas)}</strong><small>de ${dinheiro(t.previsto_entradas)} previstos · ${pct(t.execucao_entradas_pct)}</small></article>
+    <article class="payable"><span>Saídas</span><strong>${dinheiro(t.realizado_saidas)}</strong><small>de ${dinheiro(t.previsto_saidas)} previstos · ${pct(t.execucao_saidas_pct)}</small></article>
+    <article class="${dif < 0 ? "danger" : ""}"><span>Diferença no resultado</span><strong>${dinheiro(t.diferenca)}</strong><small>Previsto ${dinheiro(t.resultado_previsto)} · realizado ${dinheiro(t.resultado_realizado)}</small></article>
+    <article><span>Vencido e em aberto</span><strong>${dinheiro(Number(aberto.receber.valor) + Number(aberto.pagar.valor))}</strong><small>${aberto.receber.quantidade} a receber (${dinheiro(aberto.receber.valor)}) · ${aberto.pagar.quantidade} a pagar (${dinheiro(aberto.pagar.valor)})</small></article>`;
+
+  const L = 880, A = 300, esq = 96, dir = 16, topo = 14, baixo = 34;
+  const n = r.periodos.length;
+  const valores = r.periodos.flatMap((p) => [Number(p.resultado_previsto), Number(p.resultado_realizado)]);
+  const maximo = Math.max(1, ...valores) * 1.08;
+  const minimo = Math.min(0, ...valores) * 1.08;
+  const largura = (L - esq - dir) / n;
+  const barra = Math.min(34, largura / 2.6);
+  const y = (v) => topo + ((maximo - v) * (A - topo - baixo)) / (maximo - minimo);
+  const zero = y(0);
+  const retangulo = (x, v, atributos) => `<rect x="${x}" y="${Math.min(y(v), zero)}" width="${barra}" height="${Math.max(1, Math.abs(zero - y(v)))}" ${atributos}/>`;
+  const barras = r.periodos.map((p, i) => {
+    const cx = esq + largura * i + largura / 2;
+    return retangulo(cx - barra - 1, Number(p.resultado_previsto), `fill="#fff" stroke="${COR_PREVISTO}" stroke-width="2" stroke-dasharray="4 3"`) + retangulo(cx + 1, Number(p.resultado_realizado), `fill="${COR_ENTRADA}"`);
+  }).join("");
+  const rotulos = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i)
+    .map((i) => `<text x="${esq + largura * i + largura / 2}" y="${A - 10}" text-anchor="${n > 1 && i === 0 ? "start" : n > 1 && i === n - 1 ? "end" : "middle"}">${dia(r.periodos[i].inicio)}</text>`).join("");
+  const grade = [...new Set([maximo / 1.08, 0, minimo / 1.08])].map((v) => `<line class="${v === 0 ? "zero" : "eixo"}" x1="${esq}" x2="${L - dir}" y1="${y(v)}" y2="${y(v)}"/><text x="${esq - 8}" y="${y(v) + 4}" text-anchor="end">${esc(moeda.format(v))}</text>`).join("");
+  const resumo = `Resultado previsto ${dinheiro(t.resultado_previsto)}; realizado ${dinheiro(t.resultado_realizado)}`;
+  document.querySelector("#pr-grafico").innerHTML = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-labelledby="pr-grafico-titulo"><title id="pr-grafico-titulo">Resultado previsto e realizado de ${dia(r.inicio)} a ${dia(r.fim)}. ${esc(resumo)}.</title>${grade}${barras}${rotulos}</svg>`;
+  document.querySelector("#pr-legenda").innerHTML = `<li><svg viewBox="0 0 34 10" aria-hidden="true"><rect x="1" y="1" width="32" height="8" fill="#fff" stroke="${COR_PREVISTO}" stroke-width="2" stroke-dasharray="4 3"/></svg>Resultado previsto (vencimentos)</li><li><svg viewBox="0 0 34 10" aria-hidden="true"><rect width="34" height="10" fill="${COR_ENTRADA}"/></svg>Resultado realizado (baixas)</li>`;
+
+  document.querySelector("#pr-caption").textContent = `De ${dia(r.inicio)} a ${dia(r.fim)}, por ${{ dia: "dia", semana: "semana", mes: "mês" }[r.agrupamento]}.`;
+  const celulaDif = (v) => `<td class="num${Number(v) < 0 ? " negativo" : Number(v) > 0 ? " positivo" : ""}">${dinheiro(v)}</td>`;
+  const linha = (rotulo, p) => `<tr><th scope="row">${rotulo}</th><td class="num">${dinheiro(p.previsto_entradas)}</td><td class="num">${dinheiro(p.realizado_entradas)}</td><td class="num">${dinheiro(p.previsto_saidas)}</td><td class="num">${dinheiro(p.realizado_saidas)}</td>${celulaDif(p.diferenca)}</tr>`;
+  document.querySelector("#pr-tbody").innerHTML = r.periodos.map((p) => linha(esc(periodo(p)), p)).join("") + linha("Total", t);
+}
+
+(() => {
+  const hoje = new Date();
+  formPr.elements.inicio.value = iso(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
+  formPr.elements.fim.value = iso(hoje);
+})();
+formPr.addEventListener("submit", (evento) => { evento.preventDefault(); carregarPr(); });
+
 form.addEventListener("submit", (evento) => { evento.preventDefault(); carregar(); });
 document.querySelector("#fluxo-cenario").addEventListener("change", () => ultimo && desenharTabela());
 carregar();
 carregarRealizado();
+carregarPr();

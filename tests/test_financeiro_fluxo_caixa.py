@@ -208,3 +208,68 @@ def test_endpoint_realizado_devolve_totais_e_valida_periodo(monkeypatch: pytest.
     assert _chamar(f"{base}?inicio=2026-12-10&fim=2026-12-01").status_code == 422
     assert _chamar(f"{base}?inicio=2025-01-01&fim=2026-12-30").status_code == 422
     assert _chamar(base, permissoes=set()).status_code == 403
+
+
+def test_comparar_previsto_e_realizado_por_periodo() -> None:
+    from app.api.financeiro.fluxo_caixa import comparar
+
+    previstos = [
+        ("receber", date(2026, 12, 5), D("1000")),
+        ("receber", date(2026, 12, 20), D("500")),
+        ("pagar", date(2026, 12, 10), D("400")),
+        ("pagar", date(2027, 1, 3), D("999")),  # fora do período
+    ]
+    baixas = [
+        ("receber", date(2026, 12, 6), D("1000")),
+        ("receber", date(2026, 12, 28), D("250")),  # parcela de 20/12 paga com atraso, em outra semana
+        ("pagar", date(2026, 12, 10), D("450")),
+    ]
+    r = comparar(previstos, baixas, date(2026, 12, 1), date(2026, 12, 31), "mes")
+    [mes] = r["periodos"]
+    assert (mes["previsto_entradas"], mes["realizado_entradas"]) == (D("1500"), D("1250"))
+    assert (mes["previsto_saidas"], mes["realizado_saidas"]) == (D("400"), D("450"))
+    assert (mes["resultado_previsto"], mes["resultado_realizado"], mes["diferenca"]) == (D("1100"), D("800"), D("-300"))
+    assert (mes["execucao_entradas_pct"], mes["execucao_saidas_pct"]) == (D("83.3"), D("112.5"))
+    assert r["totais"]["diferenca"] == D("-300")
+
+
+def test_comparar_sem_previsto_nao_calcula_percentual_e_respeita_agrupamento() -> None:
+    from app.api.financeiro.fluxo_caixa import comparar
+
+    r = comparar([], [("receber", date(2026, 12, 9), D("70"))], date(2026, 12, 1), date(2026, 12, 14), "semana")
+    assert [(p["inicio"], p["fim"]) for p in r["periodos"]] == [
+        (date(2026, 12, 1), date(2026, 12, 7)),
+        (date(2026, 12, 8), date(2026, 12, 14)),
+    ]
+    assert r["periodos"][1]["execucao_entradas_pct"] is None
+    assert r["periodos"][1]["diferenca"] == D("70")
+
+
+def _chamar_seq(url: str, *resultados: FakeResult, permissoes: set[str] | None = None):
+    app.dependency_overrides[get_session] = sessao_override(*resultados)
+    app.dependency_overrides[obter_usuario_atual] = auth_override(
+        usuario_teste("operador", {"finance.view"} if permissoes is None else permissoes)
+    )
+    try:
+        return TestClient(app).get(url)
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_previsto_realizado_valida_periodo_e_exige_permissao(monkeypatch) -> None:
+    monkeypatch.setattr(modulo, "hoje_brasil", lambda: date(2026, 12, 30))
+    url = "/v1/admin/financeiro/fluxo-caixa/previsto-realizado"
+    assert _chamar_seq(f"{url}?inicio=2026-12-10&fim=2026-12-01").status_code == 422
+    assert _chamar_seq(f"{url}?inicio=2025-01-01&fim=2026-12-30").status_code == 422
+    assert _chamar_seq(url, permissoes=set()).status_code == 403
+    resposta = _chamar_seq(
+        f"{url}?inicio=2026-12-01&fim=2026-12-30&agrupamento=mes",
+        FakeResult(itens=[("receber", date(2026, 12, 5), D("1000"))]),
+        FakeResult(itens=[("receber", date(2026, 12, 6), D("1000"))]),
+        FakeResult(itens=[("pagar", 2, D("300"))]),
+    )
+    corpo = resposta.json()
+    assert resposta.status_code == 200
+    assert corpo["totais"]["diferenca"] == "0"
+    assert corpo["vencido_em_aberto"]["pagar"] == {"quantidade": 2, "valor": "300"}
+    assert corpo["vencido_em_aberto"]["receber"]["quantidade"] == 0

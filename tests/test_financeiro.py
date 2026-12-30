@@ -144,6 +144,7 @@ def test_telas_da_fase7_existem_e_sao_protegidas_por_permissao_financeira() -> N
         ("/admin/financeiro/comissoes", "Comissões"),
         ("/admin/financeiro/conciliacao", "Conciliação bancária"),
         ("/admin/financeiro/nfse", "NFS-e"),
+        ("/admin/financeiro/fluxo-de-caixa", "Fluxo de caixa projetado"),
     ]
     app.dependency_overrides[obter_usuario_atual] = auth_override(
         usuario_teste(perfil="financeiro", permissoes={"finance.view"})

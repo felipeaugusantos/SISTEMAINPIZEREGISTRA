@@ -517,6 +517,15 @@ async def painel_lucratividade() -> HTMLResponse:
 
 
 @app.get(
+    "/admin/financeiro/fluxo-de-caixa",
+    include_in_schema=False,
+    dependencies=[Depends(exigir_permissao("finance.view"))],
+)
+async def painel_fluxo_caixa() -> HTMLResponse:
+    return pagina_html(web_dir / "admin-financeiro-fluxo.html", static_dir)
+
+
+@app.get(
     "/admin/financeiro/comissoes",
     include_in_schema=False,
     dependencies=[Depends(exigir_permissao("finance.view"))],

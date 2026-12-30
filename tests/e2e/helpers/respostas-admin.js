@@ -112,6 +112,21 @@ function cenarioFluxo(entradas, saidas, saldoInicial) {
 }
 const SAIDAS_FLUXO = [1200, 3100, 1800, 2600, 400];
 const FLUXO = {
+  "/v1/admin/financeiro/fluxo-caixa/previsto-realizado": {
+    inicio: "2026-01-01", fim: "2026-01-15", agrupamento: "mes",
+    periodos: [{
+      inicio: "2026-01-01", fim: "2026-01-15",
+      previsto_entradas: "5000.00", previsto_saidas: "1800.00", realizado_entradas: "4200.00", realizado_saidas: "1500.00",
+      resultado_previsto: "3200.00", resultado_realizado: "2700.00", diferenca: "-500.00",
+      execucao_entradas_pct: "84.0", execucao_saidas_pct: "83.3",
+    }],
+    totais: {
+      previsto_entradas: "5000.00", previsto_saidas: "1800.00", realizado_entradas: "4200.00", realizado_saidas: "1500.00",
+      resultado_previsto: "3200.00", resultado_realizado: "2700.00", diferenca: "-500.00",
+      execucao_entradas_pct: "84.0", execucao_saidas_pct: "83.3",
+    },
+    vencido_em_aberto: { receber: { quantidade: 1, valor: "900.00" }, pagar: { quantidade: 0, valor: "0" } },
+  },
   "/v1/admin/financeiro/fluxo-caixa/realizado": {
     inicio: "2026-01-01", fim: "2026-01-15", agrupamento: "mes", saldo_inicial: "0.00",
     quantidade: { receber: 3, pagar: 2 },

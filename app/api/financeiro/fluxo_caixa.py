@@ -6,6 +6,12 @@ Estorno devolve a parcela a "aberta" e some do realizado. Recebimentos são as e
 pagamentos as saídas; o saldo parte do saldo informado para o início do período ou, se não
 for informado, da soma dos saldos das contas financeiras ativas naquele dia.
 
+Previsto x realizado (``/fluxo-caixa/previsto-realizado``): o previsto de um período é o valor
+das parcelas que *vencem* nele (pagas ou não) e o realizado é o que foi *baixado* nele. A
+diferença é realizado menos previsto. Parcela paga depois do vencimento aparece no previsto de
+um período e no realizado de outro; por isso o painel também mostra quanto do previsto já
+venceu e continua em aberto.
+
 Projetado (a partir de hoje):
 
 A projeção parte do saldo informado pela pessoa ou, se não for informado, da soma dos
@@ -268,6 +274,128 @@ def realizar(
             "saldo_final": saldo,
         },
     }
+
+
+Previsto = tuple[str, date, Decimal]  # (tipo, vencimento, valor da parcela)
+
+
+def _percentual(realizado: Decimal, previsto: Decimal) -> Decimal | None:
+    """Quanto do previsto se realizou, em %. Sem previsto não há o que comparar."""
+    if previsto == 0:
+        return None
+    return (realizado * 100 / previsto).quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN)
+
+
+def comparar(previstos: list[Previsto], baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupamento) -> dict:
+    """Previsto (vencimentos) x realizado (baixas) por período, por tipo, com a diferença."""
+    janela = periodos(inicio, fim, agrupamento)
+    zero = Decimal(0)
+    campos = ("previsto_entradas", "previsto_saidas", "realizado_entradas", "realizado_saidas")
+    linhas = [{campo: zero for campo in campos} for _ in janela]
+
+    def somar(itens: list[tuple[str, date, Decimal]], entradas: str, saidas: str) -> None:
+        for tipo, data, valor in itens:
+            if tipo not in ("receber", "pagar") or not inicio <= data <= fim:
+                continue
+            for indice, (de, ate) in enumerate(janela):
+                if de <= data <= ate:
+                    linhas[indice][entradas if tipo == "receber" else saidas] += valor
+                    break
+
+    somar(previstos, "previsto_entradas", "previsto_saidas")
+    somar(baixas, "realizado_entradas", "realizado_saidas")
+
+    def completar(linha: dict) -> dict:
+        previsto = linha["previsto_entradas"] - linha["previsto_saidas"]
+        realizado = linha["realizado_entradas"] - linha["realizado_saidas"]
+        return {
+            **linha,
+            "resultado_previsto": previsto,
+            "resultado_realizado": realizado,
+            "diferenca": realizado - previsto,
+            "execucao_entradas_pct": _percentual(linha["realizado_entradas"], linha["previsto_entradas"]),
+            "execucao_saidas_pct": _percentual(linha["realizado_saidas"], linha["previsto_saidas"]),
+        }
+
+    resultado = [
+        {"inicio": de, "fim": ate, **completar(linha)} for (de, ate), linha in zip(janela, linhas, strict=True)
+    ]
+    totais = completar({campo: sum((linha[campo] for linha in linhas), zero) for campo in campos})
+    return {"inicio": inicio, "fim": fim, "agrupamento": agrupamento, "periodos": resultado, "totais": totais}
+
+
+@router.get("/fluxo-caixa/previsto-realizado")
+async def obter_previsto_realizado(
+    session: SessionDep,
+    usuario: ViewDep,
+    inicio: date | None = None,
+    fim: date | None = None,
+    agrupamento: Agrupamento = "mes",
+) -> dict:
+    hoje = hoje_brasil()
+    fim = fim or hoje
+    inicio = inicio or fim.replace(day=1)
+    if inicio > fim:
+        raise HTTPException(422, "A data inicial não pode ser depois da final")
+    if (fim - inicio).days > 366:
+        raise HTTPException(422, "O período do previsto x realizado é de no máximo 366 dias")
+    base = (
+        ParcelaFinanceira.organizacao_id == usuario.organizacao_id,
+        LancamentoFinanceiro.organizacao_id == usuario.organizacao_id,
+        LancamentoFinanceiro.status != "cancelado",
+    )
+    previstos = [
+        (tipo, vencimento, Decimal(valor))
+        for tipo, vencimento, valor in (
+            await session.execute(
+                select(LancamentoFinanceiro.tipo, ParcelaFinanceira.vencimento, ParcelaFinanceira.valor)
+                .join(LancamentoFinanceiro, LancamentoFinanceiro.id == ParcelaFinanceira.lancamento_id)
+                .where(*base, ParcelaFinanceira.vencimento >= inicio, ParcelaFinanceira.vencimento <= fim)
+            )
+        ).all()
+    ]
+    baixas = [
+        (tipo, pago_em, Decimal(valor))
+        for tipo, pago_em, valor in (
+            await session.execute(
+                select(LancamentoFinanceiro.tipo, ParcelaFinanceira.pago_em, ParcelaFinanceira.valor_pago)
+                .join(LancamentoFinanceiro, LancamentoFinanceiro.id == ParcelaFinanceira.lancamento_id)
+                .where(
+                    *base,
+                    ParcelaFinanceira.status == "paga",
+                    ParcelaFinanceira.pago_em.is_not(None),
+                    ParcelaFinanceira.pago_em >= inicio,
+                    ParcelaFinanceira.pago_em <= fim,
+                )
+            )
+        ).all()
+        if valor is not None
+    ]
+    # Do previsto do período, o que já venceu e continua em aberto (explica parte da diferença).
+    em_aberto = {"receber": {"quantidade": 0, "valor": Decimal(0)}, "pagar": {"quantidade": 0, "valor": Decimal(0)}}
+    vencidas = (
+        await session.execute(
+            select(
+                LancamentoFinanceiro.tipo,
+                func.count(ParcelaFinanceira.id),
+                func.coalesce(func.sum(ParcelaFinanceira.valor - ParcelaFinanceira.valor_pago), 0),
+            )
+            .join(LancamentoFinanceiro, LancamentoFinanceiro.id == ParcelaFinanceira.lancamento_id)
+            .where(
+                *base,
+                ParcelaFinanceira.status == "aberta",
+                ParcelaFinanceira.vencimento >= inicio,
+                ParcelaFinanceira.vencimento <= min(fim, hoje - timedelta(days=1)),
+            )
+            .group_by(LancamentoFinanceiro.tipo)
+        )
+    ).all()
+    for tipo, quantidade, valor in vencidas:
+        if tipo in em_aberto:
+            em_aberto[tipo] = {"quantidade": int(quantidade), "valor": Decimal(valor)}
+    resultado = comparar(previstos, baixas, inicio, fim, agrupamento)
+    resultado["vencido_em_aberto"] = em_aberto
+    return resultado
 
 
 @router.get("/fluxo-caixa/realizado")

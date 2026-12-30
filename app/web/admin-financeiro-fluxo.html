@@ -4,8 +4,8 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
   <title>Fluxo de caixa projetado — Zé Registra</title>
   <link rel="stylesheet" href="/static/styles.css?v=73"><link rel="stylesheet" href="/static/admin-financeiro.css?v=20">
-  <link rel="stylesheet" href="/static/admin-financeiro-fluxo.css?v=1">
-  <script src="/static/admin-shell.js?v=62" defer></script><script src="/static/admin-financeiro-fluxo.js?v=3" defer></script>
+  <link rel="stylesheet" href="/static/admin-financeiro-fluxo.css?v=2">
+  <script src="/static/admin-shell.js?v=62" defer></script><script src="/static/admin-financeiro-fluxo.js?v=4" defer></script>
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
   <link rel="stylesheet" href="/static/financeiro-zr.css?v=3" />
   <script src="/static/financeiro-nav.js?v=2" defer></script>
@@ -76,6 +76,24 @@
         <caption class="fluxo-caption" id="realizado-caption">Realizado por período</caption>
         <thead><tr><th scope="col">Período</th><th scope="col" class="num">Entradas</th><th scope="col" class="num">Saídas</th><th scope="col" class="num">Resultado</th><th scope="col" class="num">Saldo acumulado</th></tr></thead>
         <tbody id="realizado-tbody"><tr><td colspan="5">Nenhum período consultado.</td></tr></tbody>
+      </table></div>
+    </section>
+    <section class="finance-card" id="previsto-realizado">
+      <header class="finance-list-heading"><div><p class="eyebrow">PLANEJADO X EXECUTADO</p><h2>Previsto × realizado</h2><p>O previsto é o que vence no período; o realizado é o que foi baixado nele. Parcela paga depois do vencimento entra no previsto de um período e no realizado de outro.</p></div></header>
+      <form id="pr-form" class="fluxo-form fluxo-form-pr">
+        <label><span>De</span><input name="inicio" type="date" required></label>
+        <label><span>Até</span><input name="fim" type="date" required></label>
+        <label><span>Agrupar por</span><select name="agrupamento"><option value="dia">Dia</option><option value="semana">Semana</option><option value="mes" selected>Mês</option></select></label>
+        <button class="primary-button" type="submit">Comparar</button>
+      </form>
+      <div id="pr-message" class="status-message" hidden role="status" aria-live="polite"></div>
+      <section id="pr-metricas" class="finance-metrics" aria-label="Resumo do previsto e realizado"></section>
+      <div id="pr-grafico" class="fluxo-grafico" tabindex="0" role="region" aria-label="Gráfico do resultado previsto e realizado"></div>
+      <ul id="pr-legenda" class="fluxo-legenda" aria-label="Legenda do gráfico"></ul>
+      <div class="finance-table-scroll" tabindex="0" role="region" aria-label="Tabela do previsto e realizado"><table class="finance-table">
+        <caption class="fluxo-caption" id="pr-caption">Previsto e realizado por período</caption>
+        <thead><tr><th scope="col">Período</th><th scope="col" class="num">Entradas previstas</th><th scope="col" class="num">Entradas realizadas</th><th scope="col" class="num">Saídas previstas</th><th scope="col" class="num">Saídas realizadas</th><th scope="col" class="num">Diferença no resultado</th></tr></thead>
+        <tbody id="pr-tbody"><tr><td colspan="6">Nenhum período consultado.</td></tr></tbody>
       </table></div>
     </section>
   </main>

@@ -32,6 +32,8 @@ COMPARTILHADAS = {
 }
 
 VALORES: dict[str, dict] = {
+    "contas_financeiras": {"tipo": "corrente"},
+    "movimentos_conta_financeira": {"tipo": "ajuste", "valor": 10},
     "apontamentos_horas": {"horas": Decimal("1")},
     "politicas_privacidade": {"conteudo": "conteudo", "sha256": "0" * 64, "status": "rascunho", "versao": "1.0"},
     "prospect_fontes": {"tipo": "importacao_manual"},

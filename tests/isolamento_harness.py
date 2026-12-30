@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionm
 from app.auth import CSRF_COOKIE, MODULO_POR_PERMISSAO, SESSION_COOKIE, hash_token
 from app.database import Base, get_session
 from app.main import app
+from app.permissions import PERFIS
 from app.ratelimit import limpar_todos
 from tests.isolamento_cenario import Cenario, semear, tabelas_por_organizacao
 
@@ -99,11 +100,36 @@ async def _criar_sessoes(conn: AsyncConnection, cenario: Cenario, tenant: str) -
 
 
 async def definir_perfil(mundo: Mundo, perfil: str) -> None:
+    """Troca o perfil do usuário da A e concede as permissões padrão dele.
+
+    As permissões ficam gravadas por usuário: mudar só o nome do perfil deixaria a varredura sem acesso a
+    quase nada, passando sem testar coisa alguma.
+    """
+    usuario_id = mundo.cenario.linhas["a"]["usuarios_operacoes"]["id"]
+    chaves = sorted(PERFIS[perfil])
     await mundo.como_dono()
     await mundo.conn.execute(
         sa.text("UPDATE usuarios_operacoes SET perfil = :perfil WHERE id = :id"),
-        {"perfil": perfil, "id": mundo.cenario.linhas["a"]["usuarios_operacoes"]["id"]},
+        {"perfil": perfil, "id": usuario_id},
     )
+    # As migrações não gravam o catálogo inteiro; o que faltar entra aqui (e sai no rollback).
+    await mundo.conn.execute(
+        sa.text(
+            "INSERT INTO permissoes_operacoes (chave, modulo, nome, descricao, ordem) "
+            "SELECT chave, split_part(chave, '.', 1), chave, chave, 0 FROM unnest(CAST(:chaves AS text[])) AS chave "
+            "ON CONFLICT (chave) DO NOTHING"
+        ),
+        {"chaves": chaves},
+    )
+    await mundo.conn.execute(sa.text("DELETE FROM usuario_permissoes WHERE usuario_id = :id"), {"id": usuario_id})
+    concedidas = await mundo.conn.execute(
+        sa.text(
+            "INSERT INTO usuario_permissoes (usuario_id, permissao_id) "
+            "SELECT :id, id FROM permissoes_operacoes WHERE chave = ANY(:chaves)"
+        ),
+        {"id": usuario_id, "chaves": chaves},
+    )
+    assert concedidas.rowcount == len(chaves), f"{perfil}: {concedidas.rowcount} de {len(chaves)} permissões no banco"
     await mundo.como_aplicacao()
 
 
@@ -226,6 +252,7 @@ PARAMETROS = {
     ("item_id", "checklist-fase"): "checklist_fase_lead",
     ("item_id", "juridico/checklist"): "itens_checklist_prazo",
     ("item_id", "/notificacoes/"): "alertas_sistema",
+    ("conta_id", "/financeiro/contas/"): "contas_financeiras",
     ("solicitacao_id", "exclusoes-pesquisas"): "solicitacoes_exclusao_pesquisa",
     ("solicitacao_id", "exclusoes-leads"): "solicitacoes_exclusao_lead",
     ("solicitacao_id", "privacidade"): "solicitacoes_privacidade",

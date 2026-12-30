@@ -173,6 +173,7 @@ def test_realizado_soma_baixas_por_periodo_e_acumula_o_saldo() -> None:
         "entradas": D("1500"),
         "saidas": D("2300"),
         "liquido": D("-800"),
+        "outras_variacoes": D("0"),
         "saldo_final": D("-700"),
     }
     assert r["quantidade"] == {"receber": 2, "pagar": 2}

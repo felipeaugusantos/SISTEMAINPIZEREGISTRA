@@ -155,3 +155,32 @@ def test_fluxo_sem_contas_e_sem_saldo_parte_de_zero(monkeypatch: pytest.MonkeyPa
     resposta = _chamar("GET", "/v1/admin/financeiro/fluxo-caixa", FakeResult(itens=[]), FakeResult(itens=[]))
     corpo = resposta.json()
     assert (corpo["saldo_origem"], corpo["contas_consideradas"], corpo["saldo_inicial"]) == ("informado", 0, "0")
+
+
+def test_extrato_de_periodo_anterior_a_abertura_comeca_em_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.api.financeiro.contas as modulo
+
+    monkeypatch.setattr(modulo, "hoje_brasil", lambda: date(2026, 12, 30))
+    conta = _conta(1, "1000", date(2026, 12, 15))
+    resposta = _chamar(
+        "GET",
+        "/v1/admin/financeiro/contas/1/extrato?inicio=2026-12-01&fim=2026-12-10",
+        FakeResult(scalar=conta),
+        FakeResult(itens=[]),
+        FakeResult(itens=[]),
+    )
+    corpo = resposta.json()
+    assert resposta.status_code == 200
+    assert (corpo["saldo_anterior"], corpo["totais"]["saldo_final"]) == ("0", "0")
+
+
+def test_realizado_incorpora_variacoes_que_nao_sao_baixas() -> None:
+    from app.api.financeiro.fluxo_caixa import realizar
+
+    baixas = [("receber", date(2026, 12, 20), D("100"))]
+    variacoes = [(date(2026, 12, 15), D("1000")), (date(2026, 12, 22), D("-50"))]
+    r = realizar(baixas, date(2026, 12, 1), date(2026, 12, 30), "mes", D("0"), variacoes)
+    assert r["totais"]["saldo_final"] == D("1050")
+    assert (r["totais"]["entradas"], r["totais"]["outras_variacoes"]) == (D("100"), D("950"))
+    # sem variações, o comportamento anterior se mantém
+    assert realizar(baixas, date(2026, 12, 1), date(2026, 12, 30), "mes", D("5"))["totais"]["saldo_final"] == D("105")

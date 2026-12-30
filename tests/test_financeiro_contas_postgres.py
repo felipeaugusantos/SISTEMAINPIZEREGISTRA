@@ -28,6 +28,7 @@ from app.api.financeiro.contas import (
     listar_contas,
     soma_saldos,
     transferir,
+    variacoes_das_contas,
 )
 from app.models import FormaPagamentoFinanceira, LancamentoFinanceiro, ParcelaFinanceira
 from app.settings import get_settings
@@ -173,6 +174,24 @@ async def test_ciclo_conta_baixa_transferencia_ajuste_e_estorno(monkeypatch: pyt
                     ("ajuste", D("-50"), D("750")),
                 ]
                 assert extrato["saldo_anterior"] == D("1000") and extrato["totais"]["saldo_final"] == D("750")
+
+                # Variações que não são baixas (para o fluxo realizado): saldo inicial, transferência e ajuste.
+                ativas = await contas._contas_da_organizacao(_sessao(conexao), org, True)
+                todas = await variacoes_das_contas(_sessao(conexao), org, date(2026, 10, 1), HOJE, ativas)
+                assert sorted(todas) == sorted(
+                    [
+                        (date(2026, 10, 1), D("1000")),
+                        (date(2026, 10, 1), D("200")),
+                        (date(2026, 10, 15), D("-400")),
+                        (date(2026, 10, 15), D("400")),
+                        (date(2026, 10, 20), D("-50")),
+                    ]
+                )
+                # Abertura antes do início do período: o saldo inicial deixa de ser uma variação.
+                depois = await variacoes_das_contas(_sessao(conexao), org, date(2026, 10, 2), HOJE, ativas)
+                assert sorted(depois) == sorted(
+                    [(date(2026, 10, 15), D("-400")), (date(2026, 10, 15), D("400")), (date(2026, 10, 20), D("-50"))]
+                )
 
                 # Estornar o recebimento tira os 500 do saldo de A, sozinho.
                 await estornar(

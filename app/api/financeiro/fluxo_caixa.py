@@ -34,7 +34,7 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 
 from app.api.financeiro.comum import PREFIXO_FINANCEIRO, SessionDep, ViewDep
-from app.api.financeiro.contas import soma_saldos
+from app.api.financeiro.contas import _contas_da_organizacao, soma_saldos, variacoes_das_contas
 from app.datas import hoje_brasil
 from app.models import LancamentoFinanceiro, ParcelaFinanceira
 
@@ -201,9 +201,26 @@ def projetar(
 Baixa = tuple[str, date, Decimal]
 
 
-def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupamento, saldo_inicial: Decimal) -> dict:
-    """Fluxo de caixa realizado: entradas e saídas efetivas por período, com saldo acumulado."""
+def realizar(
+    baixas: list[Baixa],
+    inicio: date,
+    fim: date,
+    agrupamento: Agrupamento,
+    saldo_inicial: Decimal,
+    variacoes: list[tuple[date, Decimal]] | None = None,
+) -> dict:
+    """Fluxo de caixa realizado: entradas e saídas efetivas por período, com saldo acumulado.
+
+    ``variacoes`` são mudanças de saldo que não são baixas (saldo inicial de conta aberta no
+    período, ajustes, transferências): entram no saldo acumulado, não em entradas nem saídas.
+    """
     janela = periodos(inicio, fim, agrupamento)
+    outras = [Decimal(0)] * len(janela)
+    for data, valor in variacoes or []:
+        for indice, (de, ate) in enumerate(janela):
+            if de <= data <= ate:
+                outras[indice] += valor
+                break
     entradas = [Decimal(0)] * len(janela)
     saidas = [Decimal(0)] * len(janela)
     quantidade = {"receber": 0, "pagar": 0}
@@ -221,8 +238,8 @@ def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupame
 
     saldo = saldo_inicial
     linhas = []
-    for (de, ate), entrada, saida in zip(janela, entradas, saidas, strict=True):
-        saldo += entrada - saida
+    for (de, ate), entrada, saida, outra in zip(janela, entradas, saidas, outras, strict=True):
+        saldo += entrada - saida + outra
         linhas.append(
             {
                 "inicio": de,
@@ -230,6 +247,7 @@ def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupame
                 "entradas": entrada,
                 "saidas": saida,
                 "liquido": entrada - saida,
+                "outras_variacoes": outra,
                 "saldo_final": saldo,
                 "negativo": saldo < 0,
             }
@@ -246,6 +264,7 @@ def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupame
             "entradas": total_entradas,
             "saidas": total_saidas,
             "liquido": total_entradas - total_saidas,
+            "outras_variacoes": sum(outras, Decimal(0)),
             "saldo_final": saldo,
         },
     }
@@ -306,7 +325,11 @@ async def obter_fluxo_caixa_realizado(
                 )
             ).one()
             sem_conta = {"quantidade": int(quantidade), "valor": Decimal(valor)}
-    resultado = realizar(baixas, inicio, fim, agrupamento, saldo_inicial)
+    variacoes = None
+    if origem == "contas":
+        ativas = await _contas_da_organizacao(session, usuario.organizacao_id, apenas_ativas=True)
+        variacoes = await variacoes_das_contas(session, usuario.organizacao_id, inicio, fim, ativas)
+    resultado = realizar(baixas, inicio, fim, agrupamento, saldo_inicial, variacoes)
     resultado.update({"saldo_origem": origem, "contas_consideradas": contas, "baixas_sem_conta": sem_conta})
     return resultado
 

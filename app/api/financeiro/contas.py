@@ -430,7 +430,10 @@ async def extrato_da_conta(
     if (fim - inicio).days > MAXIMO_DIAS_EXTRATO:
         raise HTTPException(422, f"O extrato é de no máximo {MAXIMO_DIAS_EXTRATO} dias")
     de = max(inicio, conta.data_saldo_inicial)
-    if inicio <= conta.data_saldo_inicial:
+    if fim < conta.data_saldo_inicial:
+        # Período inteiro antes da abertura da conta: ainda não há saldo.
+        anterior = ZERO
+    elif inicio <= conta.data_saldo_inicial:
         # O extrato começa no saldo inicial da conta: é dele que o acumulado parte.
         anterior = Decimal(conta.saldo_inicial)
     else:
@@ -503,3 +506,35 @@ async def extrato_da_conta(
         "fim": fim,
         **montar_extrato(anterior, lancamentos),
     }
+
+
+async def variacoes_das_contas(
+    session: AsyncSession, organizacao_id: int, inicio: date, fim: date, contas: list[ContaFinanceira]
+) -> list[tuple[date, Decimal]]:
+    """Mudanças de saldo das ``contas`` entre ``inicio`` e ``fim`` que não vêm de baixas.
+
+    São os saldos iniciais de contas abertas dentro do período e os movimentos (transferências
+    e ajustes) a partir da abertura de cada conta. Servem para o fluxo realizado fechar com o
+    saldo das contas.
+    """
+    variacoes = [
+        (conta.data_saldo_inicial, Decimal(conta.saldo_inicial))
+        for conta in contas
+        if inicio <= conta.data_saldo_inicial <= fim and Decimal(conta.saldo_inicial) != 0
+    ]
+    if not contas:
+        return variacoes
+    linhas = (
+        await session.execute(
+            select(MovimentoContaFinanceira.data, MovimentoContaFinanceira.valor)
+            .join(ContaFinanceira, ContaFinanceira.id == MovimentoContaFinanceira.conta_id)
+            .where(
+                MovimentoContaFinanceira.organizacao_id == organizacao_id,
+                MovimentoContaFinanceira.conta_id.in_([conta.id for conta in contas]),
+                MovimentoContaFinanceira.data >= ContaFinanceira.data_saldo_inicial,
+                MovimentoContaFinanceira.data >= inicio,
+                MovimentoContaFinanceira.data <= fim,
+            )
+        )
+    ).all()
+    return variacoes + [(data, Decimal(valor)) for data, valor in linhas]

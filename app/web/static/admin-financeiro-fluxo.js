@@ -186,7 +186,7 @@ function desenharRealizado(r) {
     <article class="receivable"><span>Recebido</span><strong>${dinheiro(t.entradas)}</strong><small>${r.quantidade.receber} baixa(s)</small></article>
     <article class="payable"><span>Pago</span><strong>${dinheiro(t.saidas)}</strong><small>${r.quantidade.pagar} baixa(s)</small></article>
     <article class="${resultado < 0 ? "danger" : ""}"><span>Resultado do período</span><strong>${dinheiro(t.liquido)}</strong><small>${resultado < 0 ? "Pagou mais do que recebeu" : "Recebeu mais do que pagou"}</small></article>
-    <article><span>Saldo em ${dia(r.fim)}</span><strong>${dinheiro(t.saldo_final)}</strong><small>Parte de ${dinheiro(r.saldo_inicial)} · ${origemSaldo(r)}</small></article>`;
+    <article><span>Saldo em ${dia(r.fim)}</span><strong>${dinheiro(t.saldo_final)}</strong><small>Parte de ${dinheiro(r.saldo_inicial)} · ${origemSaldo(r)}${Number(t.outras_variacoes) ? ` · ${dinheiro(t.outras_variacoes)} em ajustes, transferências e saldos iniciais` : ""}</small></article>`;
 
   const L = 880, A = 300, esq = 96, dir = 16, topo = 14, baixo = 34;
   const n = r.periodos.length;

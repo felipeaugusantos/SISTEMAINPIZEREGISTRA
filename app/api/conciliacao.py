@@ -524,7 +524,14 @@ async def sugerir_parcelas(transacao_id: int, session: SessionDep, usuario: View
                 ParcelaFinanceira.pago_em >= transacao.data - timedelta(days=JANELA_SUGESTAO_DIAS),
                 ParcelaFinanceira.pago_em <= transacao.data + timedelta(days=JANELA_SUGESTAO_DIAS),
                 ParcelaFinanceira.id.not_in(ja_conciliadas),
+                # O filtro de valor vai na consulta (e não só em Python) para que o limite abaixo
+                # nunca descarte uma parcela compatível em favor de uma de valor muito diferente.
+                ParcelaFinanceira.valor_pago.between(
+                    Decimal(transacao.valor) * (1 - TOLERANCIA_VALOR_SUGESTAO),
+                    Decimal(transacao.valor) * (1 + TOLERANCIA_VALOR_SUGESTAO),
+                ),
             )
+            .order_by(func.abs(ParcelaFinanceira.valor_pago - transacao.valor), ParcelaFinanceira.id)
             .limit(200)
         )
     ).all()

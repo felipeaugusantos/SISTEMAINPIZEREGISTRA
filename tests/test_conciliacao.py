@@ -445,3 +445,15 @@ def test_resumir_soma_por_status_e_calcula_percentual_sem_contar_ignoradas() -> 
     assert r["por_status"]["pendente"]["credito"] == {"quantidade": 2, "valor": Decimal("1200")}
     assert r["percentual_conciliado"] == 80.0  # 8 de 10, ignoradas fora
     assert resumir([], date(2026, 1, 1), date(2026, 1, 31))["percentual_conciliado"] is None
+
+
+async def test_sugerir_parcelas_filtra_por_valor_na_consulta_antes_do_limite() -> None:
+    transacao = _transacao(valor=Decimal("500.00"))
+    session = FakeSession([FakeResult(scalar=transacao), FakeResult(itens=[])])
+
+    await sugerir_parcelas(1, session, usuario_teste("administrador", {"finance.view"}))
+
+    consulta = session.executados[1]
+    sql = str(consulta.compile(compile_kwargs={"literal_binds": True}))
+    assert "BETWEEN" in sql and "490" in sql and "510" in sql
+    assert "ORDER BY abs(" in sql and "LIMIT 200" in sql

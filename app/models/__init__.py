@@ -125,6 +125,7 @@ from app.models.portfolio_pi import RpiSyncExecucao as RpiSyncExecucao
 from app.models.portfolio_pi import Titular as Titular
 from app.models.portfolio_pi import processo_titulares as processo_titulares
 from app.models.prospeccao import CacheEstabelecimentoRFB as CacheEstabelecimentoRFB
+from app.models.prospeccao import CacheSocioRFB as CacheSocioRFB
 from app.models.prospeccao import CampanhaProspeccao as CampanhaProspeccao
 from app.models.prospeccao import HistoricoStatusProspect as HistoricoStatusProspect
 from app.models.prospeccao import ImportacaoCnpjRfb as ImportacaoCnpjRfb

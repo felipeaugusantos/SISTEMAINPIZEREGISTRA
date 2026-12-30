@@ -85,6 +85,8 @@ test('OFX: importa, recarrega e mantém transação após nova leitura', async (
   await page.goto('/admin/financeiro/conciliacao');
   await page.locator('#upload-form input[type=file]').setInputFiles({ name: 'funcional.ofx', mimeType: 'application/x-ofx', buffer: Buffer.from(ofx) });
   await page.locator('#upload-form button').click();
+  await expect(page.locator('#previa-resumo')).toContainText('1 nova(s)');
+  await page.locator('#previa-confirmar').click();
   await expect(page.locator('#conc-message')).toContainText('1 transação');
   await expect(page.locator('#conc-message')).not.toHaveClass(/error/);
   expect(await page.locator('#upload-form input').evaluate(el => el.files.length)).toBe(0);

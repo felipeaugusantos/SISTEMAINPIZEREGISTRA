@@ -66,13 +66,50 @@ async def test_observabilidade_respeita_agenda_rpi_com_heartbeat_ativo(monkeypat
     assert resposta["rpi"]["motivos"] == []
 
 
-def _sessao_tech(*resultados: FakeResult) -> FakeSession:
+def _sessao_tech(
+    *resultados: FakeResult, perfil: str = "administrador", superadmin: bool = True
+) -> FakeSession:
     session = FakeSession(list(resultados))
-    usuario = usuario_teste(perfil="administrador")
+    # Com production.view concedida, para a recusa não vir só da permissão.
+    usuario = replace(usuario_teste(perfil=perfil, permissoes={"production.view"}), superadmin=superadmin)
     object.__setattr__(usuario, "csrf_hash", hash_token("csrf-teste"))
     app.dependency_overrides[get_session] = _override_session(session)
     app.dependency_overrides[obter_usuario_atual] = auth_override(usuario)
     return session
+
+
+# A fila de falhas é uma só para todos os clientes e o kill-switch de feature
+# flag vale para todas as organizações: só o superadmin da plataforma.
+ROTAS_DA_PLATAFORMA = [
+    ("get", "/v1/admin/fila/falhas"),
+    ("post", "/v1/admin/fila/falhas/job-1/reprocessar"),
+    ("delete", "/v1/admin/fila/falhas/job-1"),
+    ("post", "/v1/admin/feature-flags/flag-x/desligar"),
+    ("post", "/v1/admin/feature-flags/flag-x/religar"),
+]
+
+
+@pytest.mark.parametrize(("metodo", "rota"), ROTAS_DA_PLATAFORMA)
+@pytest.mark.parametrize("perfil", ["administrador", "tech", "operador"])
+def test_fila_e_kill_switch_sao_exclusivos_do_superadmin(
+    monkeypatch: pytest.MonkeyPatch, metodo: str, rota: str, perfil: str
+) -> None:
+    chamadas: list[str] = []
+
+    async def _nao_deveria(*args, **kwargs):
+        chamadas.append("fila")
+        return []
+
+    for nome in ("listar_falhas", "reprocessar_falha", "descartar_falha"):
+        monkeypatch.setattr(f"app.api.observabilidade.{nome}", _nao_deveria)
+    flag = FeatureFlag(id=1, codigo="flag-x", nome="Flag", ativo=rota.endswith("desligar"))
+    session = _sessao_tech(FakeResult(scalar=flag), perfil=perfil, superadmin=False)
+
+    resposta = TestClient(app).request(metodo.upper(), rota, headers={"X-CSRF-Token": "csrf-teste"})
+
+    assert resposta.status_code == 403
+    assert chamadas == []
+    assert session.commits == 0
 
 
 async def _falhas_falsas(*, limite: int = 50, deslocamento: int = 0) -> list[dict]:
@@ -360,16 +397,6 @@ def test_religar_flag_ja_ligada_nao_audita_de_novo() -> None:
 
     assert resposta == {"codigo": "nova-busca", "ativo": True, "ja_estava_ligada": True}
     assert session.commits == 0
-
-
-def test_desligar_flag_exige_acesso_tech() -> None:
-    session = FakeSession([])
-
-    with pytest.raises(HTTPException) as erro:
-        asyncio.run(desligar_flag_imediatamente("nova-busca", session, usuario_teste(perfil="operador")))
-
-    assert erro.value.status_code == 403
-    assert session.executados == []
 
 
 def test_painel_tecnico_com_dados_vazios_nao_quebra() -> None:

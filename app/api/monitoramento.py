@@ -19,9 +19,8 @@ honestos sobre o que já é registrado:
 - usuários com mais falhas acumuladas no período;
 - operações mais lentas (p95), que empurram o usuário a desistir.
 
-Mesmo recorte de acesso da Observabilidade: permissão production.view e
-perfil administrador/tech (ou superadmin), porque os números cruzam
-organizações.
+Exclusivo do superadmin da plataforma, porque os números cruzam
+organizações ("administrador" é perfil de cada cliente e não basta).
 """
 
 from datetime import UTC, datetime, time, timedelta
@@ -32,14 +31,14 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.observabilidade import _exigir_acesso_tech
-from app.auth import UsuarioAutenticado, exigir_permissao
+from app.api.saas import exigir_superadmin
+from app.auth import UsuarioAutenticado
 from app.database import get_session
 from app.models import EventoAuditoria, EventoOperacional, Organizacao
 
 router = APIRouter(prefix="/v1/admin/monitoramento", tags=["monitoramento"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-TechDep = Annotated[UsuarioAutenticado, Depends(exigir_permissao("production.view"))]
+SuperAdminDep = Annotated[UsuarioAutenticado, Depends(exigir_superadmin)]
 
 # Datas de negócio seguem America/Sao_Paulo (decisão registrada do projeto):
 # os buckets "por dia" e a janela do período usam esse fuso, não UTC.
@@ -63,12 +62,11 @@ def _dia(coluna):  # noqa: ANN001, ANN202 -- expressão SQLAlchemy
 @router.get("/resumo")
 async def resumo_monitoramento(
     session: SessionDep,
-    usuario: TechDep,
+    _usuario: SuperAdminDep,
     dias: Annotated[int, Query(ge=1, le=90)] = 30,
 ) -> dict:
     """Cartões do topo: ações, usuários e organizações ativas, organizações
     ativas sem nenhum uso no período, erros e tentativas frustradas."""
-    _exigir_acesso_tech(usuario)
     desde, _ = _janela(dias)
 
     acoes, usuarios_ativos, organizacoes_ativas, acoes_falhas = (
@@ -129,12 +127,11 @@ async def resumo_monitoramento(
 @router.get("/serie")
 async def serie_monitoramento(
     session: SessionDep,
-    usuario: TechDep,
+    _usuario: SuperAdminDep,
     dias: Annotated[int, Query(ge=1, le=90)] = 30,
 ) -> dict:
     """Ações, tentativas frustradas e erros por dia (fuso de negócio), com
     dias sem movimento zerados para o gráfico ficar contínuo."""
-    _exigir_acesso_tech(usuario)
     desde, dias_lista = _janela(dias)
 
     dia_auditoria = _dia(EventoAuditoria.criado_em)
@@ -186,13 +183,12 @@ async def serie_monitoramento(
 @router.get("/uso-organizacoes")
 async def uso_por_organizacao(
     session: SessionDep,
-    usuario: TechDep,
+    _usuario: SuperAdminDep,
     dias: Annotated[int, Query(ge=1, le=90)] = 30,
 ) -> dict:
     """Uso por organização (ações, usuários ativos, falhas e última
     atividade) e a lista das organizações ativas sem nenhum uso no período
     -- o sinal de churn silencioso."""
-    _exigir_acesso_tech(usuario)
     desde, _ = _janela(dias)
 
     linhas = (
@@ -250,13 +246,12 @@ async def uso_por_organizacao(
 @router.get("/top-erros")
 async def top_erros(
     session: SessionDep,
-    usuario: TechDep,
+    _usuario: SuperAdminDep,
     dias: Annotated[int, Query(ge=1, le=90)] = 30,
     limite: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> dict:
     """Erros agrupados por código e operação, mais frequentes primeiro --
     o "o que está quebrando mais" do período."""
-    _exigir_acesso_tech(usuario)
     desde, _ = _janela(dias)
     quantidade = func.count()
     linhas = (
@@ -295,14 +290,13 @@ async def top_erros(
 @router.get("/dificuldade")
 async def dificuldade_de_uso(
     session: SessionDep,
-    usuario: TechDep,
+    _usuario: SuperAdminDep,
     dias: Annotated[int, Query(ge=1, le=90)] = 30,
     limite: Annotated[int, Query(ge=1, le=100)] = 15,
 ) -> dict:
     """Proxies de dificuldade de uso (o produto não captura eventos de
     abandono de tela): tentativas frustradas (4xx), usuários com mais
     falhas, recursos em que o mesmo usuário falha 3+ vezes e lentidão."""
-    _exigir_acesso_tech(usuario)
     desde, _ = _janela(dias)
     quantidade = func.count()
 

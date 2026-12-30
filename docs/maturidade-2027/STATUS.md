@@ -12,7 +12,8 @@ Responsável: @felipeaugusantos (aprovação).
 | 1 | #316 | P0 | BACKLOG | — | — | Ferramenta e decisão de visibilidade |
 | 1 | #317 | P1 | BACKLOG | #307–#310 | — | — |
 | 2 | #318 | P0 | AGUARDANDO APROVAÇÃO | #332 | aprovada | Revisão e merge |
-| 2 | #319 | P0 | BACKLOG | — | — | — |
+| 2 | #319 | P0 | AGUARDANDO APROVAÇÃO | #340 | ver PR | Revisão; 10 chamadas inconclusivas; MFA fica na #320 |
+| 2 | #319 (correções) | P0 | CONCLUÍDO | #336, #339 | aprovada | Deploy não feito; produção não verificada |
 | 2 | #320 | P0 | BACKLOG | — | — | Decisão de política |
 | 3 | #321 | P0 | BACKLOG | — | — | Especialista |
 | 4 | #322 | P1 | BACKLOG | — | — | Custo |
@@ -30,10 +31,15 @@ Responsável: @felipeaugusantos (aprovação).
 - Cobertura 75,62% em `4f5284d` (run 50721385032).
 - #318: run 52742059626 aprovado; todas as tabelas com `organizacao_id` do banco da CI têm RLS forçado (exceção documentada: `feature_flags_eventos`). Produção não verificada.
 
+- #319: sobre a `main` em `09778da`, suíte local com PostgreSQL e Redis: 2711 passed, 2 skipped; matriz 12 passed.
+- #336 e #339 integrados à `main` com CI aprovada. Não implantados nem homologados em produção.
+
 ## Decisões tomadas
 
 - 29/12/2026: iniciar exclusivamente pela Fase 0 (responsável).
 - 30/12/2026: diagnóstico aprovado; começar pela #318, em PR próprio, sem merge (responsável).
+
+- 30/12/2026: corrigir as falhas da #319 em PRs próprios e integrar o #336 e o #339 (responsável).
 
 ## Decisões pendentes
 

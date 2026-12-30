@@ -58,6 +58,8 @@ async function carregarPainelTecnico() {
     )).join("");
     document.querySelector("#painel-tecnico-migration").textContent = dados.migration_atual || "—";
 
+    // Só o superadmin recebe organizacoes_afetadas e pode desligar flags.
+    const ehSuperadmin = dados.organizacoes_afetadas !== null;
     const flagsRows = document.querySelector("#painel-tecnico-flags-rows");
     flagsRows.innerHTML = dados.feature_flags_ativas.length
       ? dados.feature_flags_ativas.map((flag) => `<tr class="${flag.pausado_em ? "is-erro" : ""}">
@@ -65,7 +67,7 @@ async function carregarPainelTecnico() {
           <td>${escapeHtmlSeguro(flag.nome)}</td>
           <td>${escapeHtmlSeguro(flag.estagio_rollout || flag.estado_padrao)}</td>
           <td>${flag.pausado_em ? `Sim — ${escapeHtmlSeguro(flag.pausado_motivo || "")}` : "Não"}</td>
-          <td><button type="button" class="secondary-button" data-desligar-flag="${flag.codigo}">Desligar agora</button></td>
+          <td>${ehSuperadmin ? `<button type="button" class="secondary-button" data-desligar-flag="${flag.codigo}">Desligar agora</button>` : "—"}</td>
         </tr>`).join("")
       : `<tr><td colspan="5">Nenhuma feature flag ativa no momento.</td></tr>`;
     flagsRows.querySelectorAll("[data-desligar-flag]").forEach((botao) => {

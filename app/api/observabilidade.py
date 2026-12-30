@@ -133,9 +133,8 @@ def _auditar_fila(session: AsyncSession, request: Request, usuario: UsuarioAuten
 
 @router.get("/fila/falhas")
 async def listar_fila_falhas(
-    usuario: TechDep, limite: Annotated[int, Query(ge=1, le=200)] = 50, deslocamento: Annotated[int, Query(ge=0)] = 0
+    usuario: SuperAdminDep, limite: Annotated[int, Query(ge=1, le=200)] = 50, deslocamento: Annotated[int, Query(ge=0)] = 0
 ) -> dict:
-    _exigir_acesso_tech(usuario)
     itens = await listar_falhas(limite=limite, deslocamento=deslocamento)
     for item in itens:
         item.pop("_bruto", None)
@@ -144,9 +143,8 @@ async def listar_fila_falhas(
 
 @router.post("/fila/falhas/{job_id}/reprocessar")
 async def reprocessar_fila_falha(
-    job_id: str, request: Request, session: SessionDep, usuario: TechDep
+    job_id: str, request: Request, session: SessionDep, usuario: SuperAdminDep
 ) -> dict:
-    _exigir_acesso_tech(usuario)
     encontrado = await reprocessar_falha(job_id)
     if not encontrado:
         raise HTTPException(404, "Job não encontrado na fila de falhas (já reprocessado ou removido).")
@@ -156,8 +154,7 @@ async def reprocessar_fila_falha(
 
 
 @router.delete("/fila/falhas/{job_id}")
-async def descartar_fila_falha(job_id: str, request: Request, session: SessionDep, usuario: TechDep) -> dict:
-    _exigir_acesso_tech(usuario)
+async def descartar_fila_falha(job_id: str, request: Request, session: SessionDep, usuario: SuperAdminDep) -> dict:
     encontrado = await descartar_falha(job_id)
     if not encontrado:
         raise HTTPException(404, "Job não encontrado na fila de falhas (já reprocessado ou removido).")
@@ -735,14 +732,13 @@ async def painel_tecnico(session: SessionDep, usuario: TechDep) -> dict:
 
 
 @router.post("/feature-flags/{codigo}/desligar")
-async def desligar_flag_imediatamente(codigo: str, session: SessionDep, usuario: TechDep) -> dict:
+async def desligar_flag_imediatamente(codigo: str, session: SessionDep, usuario: SuperAdminDep) -> dict:
     """Fase 7, critério de rollback: "feature flag pode ser desligada
     imediatamente". Kill-switch direto (FeatureFlag.ativo=False, já
     existente desde a Fase 4) -- diferente de interromper_rollout (Fase 5,
     recua um estágio), esta ação corta a flag para TODAS as organizações
     de uma vez, sem exigir motivo (é a ação de emergência: já existe
     /interromper para quando dá tempo de registrar o porquê)."""
-    _exigir_acesso_tech(usuario)
     flag = await obter_flag(session, codigo)
     if flag is None:
         raise HTTPException(404, "Feature flag não encontrada")
@@ -766,13 +762,12 @@ async def desligar_flag_imediatamente(codigo: str, session: SessionDep, usuario:
 
 
 @router.post("/feature-flags/{codigo}/religar")
-async def religar_flag(codigo: str, session: SessionDep, usuario: TechDep) -> dict:
+async def religar_flag(codigo: str, session: SessionDep, usuario: SuperAdminDep) -> dict:
     """Contrapartida de /desligar -- sem isso, o kill-switch de emergência
     não tinha volta pela API (achado ao verificar /desligar ao vivo em
     produção logo após implementar: precisou de UPDATE manual no banco pra
     desfazer). Reativa a flag; estágio/percentual continuam exatamente
     como estavam antes de desligar (não readianta nada sozinho)."""
-    _exigir_acesso_tech(usuario)
     flag = await obter_flag(session, codigo)
     if flag is None:
         raise HTTPException(404, "Feature flag não encontrada")

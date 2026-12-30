@@ -1220,3 +1220,11 @@ def test_portal_cliente_detalhe_do_processo_com_rastreamento_de_11_etapas() -> N
     # Desfechos terminais (arquivado/inexistente) não exibem a régua e respostas antigas são descartadas.
     assert "inexistente" in script and "Pedido considerado inexistente" in script
     assert "geracao" in script and "minha !== geracao" in script
+
+
+def test_botao_de_desligar_flag_so_aparece_para_superadmin() -> None:
+    script = (web_dir / "static" / "admin-observabilidade.js").read_text(encoding="utf-8")
+
+    # organizacoes_afetadas só vem preenchida para o superadmin da plataforma.
+    assert "const ehSuperadmin = dados.organizacoes_afetadas !== null;" in script
+    assert "ehSuperadmin ? `<button" in script

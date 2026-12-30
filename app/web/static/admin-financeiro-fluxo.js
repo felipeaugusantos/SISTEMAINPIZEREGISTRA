@@ -135,7 +135,7 @@ function desenharTabela() {
   const nome = document.querySelector("#fluxo-cenario").value;
   const cenario = ultimo.cenarios[nome];
   document.querySelector("#fluxo-caption").textContent = `Cenário ${NOMES[nome].toLowerCase()}: ${ultimo.dias} dias a partir de ${dia(ultimo.referencia)}.`;
-  const linhas = cenario.periodos.map((p) => `<tr><th scope="row">${esc(periodo(p))}</th><td class="num">${dinheiro(p.entradas)}</td><td class="num">${dinheiro(p.saidas)}</td><td class="num">${dinheiro(p.liquido)}</td><td class="num${p.negativo ? " negativo" : ""}">${dinheiro(p.saldo_final)}${p.negativo ? " (negativo)" : ""}</td></tr>`).join("");
+  const linhas = cenario.periodos.map((p) => `<tr><th scope="row">${esc(periodo(p))}</th><td class="num">${dinheiro(p.entradas)}</td><td class="num">${dinheiro(p.saidas)}</td><td class="num">${dinheiro(p.liquido)}</td><td class="num${p.negativo ? " negativo" : ""}">${dinheiro(p.saldo_final)}${p.negativo ? ` (chegou a ${dinheiro(p.saldo_minimo)})` : ""}</td></tr>`).join("");
   const t = cenario.totais;
   document.querySelector("#fluxo-tbody").innerHTML = `${linhas}<tr><th scope="row">Total</th><td class="num">${dinheiro(t.entradas)}</td><td class="num">${dinheiro(t.saidas)}</td><td class="num">${dinheiro(t.liquido)}</td><td class="num">${dinheiro(t.saldo_final)}</td></tr>`;
 }

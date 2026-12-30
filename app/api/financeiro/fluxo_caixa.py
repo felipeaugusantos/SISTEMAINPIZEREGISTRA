@@ -106,8 +106,11 @@ def projetar(
 
     cenarios: dict[str, dict] = {}
     for cenario in CENARIOS:
-        entradas = [Decimal(0)] * len(janela)
-        saidas = [Decimal(0)] * len(janela)
+        # Entradas e saídas por dia: o saldo mínimo e o alerta de saldo negativo precisam
+        # ser medidos dia a dia, senão um recebimento no fim da semana "cobre" um pagamento
+        # do começo dela e o agrupamento esconderia a falta de caixa.
+        entradas_dia: dict[date, Decimal] = {}
+        saidas_dia: dict[date, Decimal] = {}
         for tipo, vencimento, valor in pendencias:
             if tipo not in ("receber", "pagar"):
                 continue
@@ -116,36 +119,43 @@ def projetar(
             )
             if data > fim:
                 continue
-            for indice, (de, ate) in enumerate(janela):
-                if de <= data <= ate:
-                    if tipo == "receber":
-                        entradas[indice] += valor_cenario
-                    else:
-                        saidas[indice] += valor_cenario
-                    break
+            destino = entradas_dia if tipo == "receber" else saidas_dia
+            destino[data] = destino.get(data, Decimal(0)) + valor_cenario
 
         saldo = saldo_inicial
         linhas = []
         menor = None
         primeiro_negativo = None
-        for (de, ate), entrada, saida in zip(janela, entradas, saidas, strict=True):
-            liquido = entrada - saida
-            saldo += liquido
-            linha = {
-                "inicio": de,
-                "fim": ate,
-                "entradas": entrada,
-                "saidas": saida,
-                "liquido": liquido,
-                "saldo_final": saldo,
-                "negativo": saldo < 0,
-            }
-            linhas.append(linha)
-            if menor is None or saldo < menor["valor"]:
-                menor = {"valor": saldo, "inicio": de, "fim": ate}
-            if saldo < 0 and primeiro_negativo is None:
-                primeiro_negativo = {"valor": saldo, "inicio": de, "fim": ate}
-        total_entradas, total_saidas = sum(entradas, Decimal(0)), sum(saidas, Decimal(0))
+        total_entradas = total_saidas = Decimal(0)
+        for de, ate in janela:
+            entrada = saida = Decimal(0)
+            saldo_minimo = None
+            dia = de
+            while dia <= ate:
+                entrada += entradas_dia.get(dia, Decimal(0))
+                saida += saidas_dia.get(dia, Decimal(0))
+                saldo += entradas_dia.get(dia, Decimal(0)) - saidas_dia.get(dia, Decimal(0))
+                if saldo_minimo is None or saldo < saldo_minimo:
+                    saldo_minimo = saldo
+                if menor is None or saldo < menor["valor"]:
+                    menor = {"valor": saldo, "inicio": dia, "fim": dia}
+                if saldo < 0 and primeiro_negativo is None:
+                    primeiro_negativo = {"valor": saldo, "inicio": dia, "fim": dia}
+                dia += timedelta(days=1)
+            total_entradas += entrada
+            total_saidas += saida
+            linhas.append(
+                {
+                    "inicio": de,
+                    "fim": ate,
+                    "entradas": entrada,
+                    "saidas": saida,
+                    "liquido": entrada - saida,
+                    "saldo_final": saldo,
+                    "saldo_minimo": saldo_minimo,
+                    "negativo": saldo_minimo < 0,
+                }
+            )
         cenarios[cenario] = {
             "periodos": linhas,
             "totais": {

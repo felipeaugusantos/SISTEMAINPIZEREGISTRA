@@ -44,7 +44,7 @@ def test_projecao_base_soma_pendencias_e_parte_do_saldo_informado() -> None:
     assert base["totais"]["saidas"] == D("800")
     assert base["totais"]["saldo_final"] == D("700")
     assert base["periodos"][0]["saldo_final"] == D("700")
-    assert base["menor_saldo"]["valor"] == D("700")
+    assert base["menor_saldo"] == {"valor": D("200"), "inicio": date(2027, 1, 3), "fim": date(2027, 1, 3)}
     assert base["primeiro_saldo_negativo"] is None
 
 
@@ -93,11 +93,24 @@ def test_saldo_negativo_e_sinalizado_no_primeiro_periodo_em_que_ocorre() -> None
     resultado = projetar(pendencias, HOJE, 30, "semana", D("100"))
     base = _cenario(resultado, "base")
     assert base["primeiro_saldo_negativo"]["valor"] == D("-400")
-    assert base["primeiro_saldo_negativo"]["inicio"] == date(2027, 1, 6)
+    assert base["primeiro_saldo_negativo"]["inicio"] == date(2027, 1, 10)
     assert base["menor_saldo"]["valor"] == D("-400")
     assert base["totais"]["saldo_final"] == D("1600")
     negativos = [p["negativo"] for p in base["periodos"]]
     assert negativos[:1] == [False] and True in negativos
+
+
+@pytest.mark.parametrize("agrupamento", ["dia", "semana", "mes"])
+def test_falta_de_caixa_dentro_do_periodo_nao_some_com_o_agrupamento(agrupamento: str) -> None:
+    # Saldo 100, paga 500 hoje e só recebe 1000 dois dias depois: faltam 400 por dois dias,
+    # mesmo que o saldo ao fim da semana ou do mês seja positivo.
+    pendencias = [("pagar", HOJE, D("500")), ("receber", date(2027, 1, 1), D("1000"))]
+    base = _cenario(projetar(pendencias, HOJE, 30, agrupamento, D("100")), "base")
+    assert base["menor_saldo"] == {"valor": D("-400"), "inicio": HOJE, "fim": HOJE}
+    assert base["primeiro_saldo_negativo"]["valor"] == D("-400")
+    assert base["periodos"][0]["negativo"] is True
+    assert base["periodos"][0]["saldo_minimo"] == D("-400")
+    assert base["totais"]["saldo_final"] == D("600")
 
 
 def test_sem_pendencias_devolve_saldo_constante() -> None:

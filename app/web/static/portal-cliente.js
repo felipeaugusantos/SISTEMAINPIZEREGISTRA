@@ -28,6 +28,33 @@ document.querySelectorAll(".portal-brand-panel img").forEach((img) => {
   img.addEventListener("error", () => ativarFallbackLogoPortal(img), { once: true });
   if (img.complete && !img.naturalWidth) ativarFallbackLogoPortal(img);
 });
+// O servidor devolve códigos internos ("processo_inpi", "em_andamento");
+// a tela do cliente mostra o rótulo. Código sem rótulo aqui (status de
+// documento é texto livre) aparece sem "_" e com inicial maiúscula.
+const ROTULOS_PORTAL = {
+  contato_inicial: "Contato inicial", qualificado: "Qualificado", relatorio_enviado: "Relatório enviado",
+  proposta_enviada: "Proposta enviada", proposta_aceita: "Proposta aceita",
+  aguardando_pagamento: "Aguardando pagamento", pagamento_confirmado: "Pagamento confirmado",
+  ganho: "Contratação concluída", protocolo_inpi: "Protocolo no INPI", processo_inpi: "Processo no INPI",
+  procuracao: "Procuração", gru: "GRU", protocolo: "Comprovante de protocolo", oposicao: "Oposição",
+  certificado: "Certificado", concluido: "Concluído", historico: "Histórico",
+  aguardando_confirmacao: "Aguardando confirmação", parcial: "Pago em parte",
+};
+function rotulo(codigo) {
+  if (!codigo) return "—";
+  if (ROTULOS_PORTAL[codigo]) return ROTULOS_PORTAL[codigo];
+  const texto = String(codigo).replace(/_/g, " ");
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+// Data sem hora ("2026-08-20") é formatada em UTC: no fuso de São Paulo ela
+// apareceria como o dia anterior.
+function formatarDia(valor) {
+  return valor ? new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(valor)) : "—";
+}
+function formatarValor(valor) {
+  if (valor === null || valor === undefined) return "—";
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(valor));
+}
 function formatarDataJornada(valor) {
   if (!valor) return "";
   return new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo" }).format(new Date(valor));
@@ -116,16 +143,16 @@ function showApp(data) {
     if (data.lead.logo_cliente_url) { mascoteLogo.src = data.lead.logo_cliente_url; mascoteLogo.hidden = false; }
     else { mascoteLogo.hidden = true; mascoteLogo.removeAttribute("src"); }
   }
-  const rows = (items, fields) => items?.length ? `<div class="portal-table">${items.map((item) => `<div class="portal-row">${fields.map((field) => `<span><strong>${esc(field[0])}</strong> ${esc(item[field[1]])}</span>`).join("")}</div>`).join("")}</div>` : "<p>Nenhum registro.</p>";
+  const rows = (items, fields) => items?.length ? `<div class="portal-table">${items.map((item) => `<div class="portal-row">${fields.map((field) => `<span><strong>${esc(field[0])}</strong> ${esc(field[2] ? field[2](item[field[1]]) : item[field[1]])}</span>`).join("")}</div>`).join("")}</div>` : "<p>Nenhum registro.</p>";
   ultimasJornadas = data.jornadas || [];
-  $("#summary").innerHTML = `<p><strong>Marca:</strong> ${esc(data.lead.marca)} · <strong>Fase:</strong> ${esc(data.lead.fase)}</p><h3>Jornada do Cliente</h3>${ultimasJornadas.map(macroJornada).join("")}<h3>Propostas</h3>${data.propostas?.map((item) => { const podeAssinar = ["enviada", "visualizada", "aceita"].includes(item.status); const acao = item.status === "aceita" ? "<span>Assinada</span>" : podeAssinar ? `<button class="secondary-button" data-assinar-proposta="${item.id}" type="button">Assinar proposta</button>` : "<span class=\"portal-pending-status\">Aguardando envio</span>"; return `<div class="portal-row"><span><strong>${esc(item.numero)}</strong> · ${esc(item.status)}</span>${acao}</div>`; }).join("") || "<p>Nenhuma proposta.</p>"}<h3>Documentos e GRUs</h3>${data.documentos?.map((item) => { const acaoDocumento = item.assinado_em ? "<span>Assinado</span>" : item.pronto_para_assinar ? `<button class="secondary-button" data-assinar-documento="${item.id}" type="button">Assinar</button>` : "<span class=\"portal-pending-status\">Aguardando equipe</span>"; return `<div class="portal-row"><span><strong>${esc(item.tipo)}</strong> · ${esc(item.status)} · v${esc(item.versao)}</span><span>${item.tem_arquivo ? `<a class="secondary-button" href="/v1/portal/documentos/${item.id}/download" target="_blank" rel="noopener">Baixar</a>` : ""}${acaoDocumento}</span></div>`; }).join("") || "<p>Nenhum documento.</p>"}${rows(data.guias, [["GRU", "numero_gru"], ["Status", "status"], ["Vencimento", "vencimento"]])}<h3>Pagamentos</h3>${rows(data.pagamentos, [["Descrição", "descricao"], ["Status", "status"], ["Valor", "valor_total"]])}${
+  $("#summary").innerHTML = `<p><strong>Marca:</strong> ${esc(data.lead.marca)} · <strong>Fase:</strong> ${esc(rotulo(data.lead.fase))}</p><h3>Jornada do Cliente</h3>${ultimasJornadas.map(macroJornada).join("")}<h3>Propostas</h3>${data.propostas?.map((item) => { const podeAssinar = ["enviada", "visualizada", "aceita"].includes(item.status); const acao = item.status === "aceita" ? "<span>Assinada</span>" : podeAssinar ? `<button class="secondary-button" data-assinar-proposta="${item.id}" type="button">Assinar proposta</button>` : "<span class=\"portal-pending-status\">Aguardando envio</span>"; return `<div class="portal-row"><span><strong>${esc(item.numero)}</strong> · ${esc(rotulo(item.status))}</span>${acao}</div>`; }).join("") || "<p>Nenhuma proposta.</p>"}<h3>Documentos e GRUs</h3>${data.documentos?.map((item) => { const acaoDocumento = item.assinado_em ? "<span>Assinado</span>" : item.pronto_para_assinar ? `<button class="secondary-button" data-assinar-documento="${item.id}" type="button">Assinar</button>` : "<span class=\"portal-pending-status\">Aguardando equipe</span>"; return `<div class="portal-row"><span><strong>${esc(rotulo(item.tipo))}</strong> · ${esc(rotulo(item.status))} · v${esc(item.versao)}</span><span>${item.tem_arquivo ? `<a class="secondary-button" href="/v1/portal/documentos/${item.id}/download" target="_blank" rel="noopener">Baixar</a>` : ""}${acaoDocumento}</span></div>`; }).join("") || "<p>Nenhum documento.</p>"}${rows(data.guias, [["GRU", "numero_gru"], ["Status", "status", rotulo], ["Vencimento", "vencimento", formatarDia]])}<h3>Pagamentos</h3>${rows(data.pagamentos, [["Descrição", "descricao"], ["Status", "status", rotulo], ["Valor", "valor", formatarValor]])}${
     // Achado médio da auditoria fina do Portal do Cliente (Fase 13.5,
     // 23/09/2026): /v1/portal/resumo já devolvia "parcelas" (item 3.4 do
     // pedido de melhorias), mas a tela nunca usava esse campo -- cliente
     // com pagamento parcelado só via o valor total do lançamento, sem
     // saber quais parcelas específicas estavam vencidas/pagas.
     data.parcelas?.length
-      ? `<h3>Parcelas</h3>${rows(data.parcelas, [["Lançamento", "descricao_lancamento"], ["Parcela", "numero"], ["Vencimento", "vencimento"], ["Valor", "valor"], ["Status", "status"]])}`
+      ? `<h3>Parcelas</h3>${rows(data.parcelas, [["Lançamento", "descricao_lancamento"], ["Parcela", "numero"], ["Vencimento", "vencimento", formatarDia], ["Valor", "valor", formatarValor], ["Status", "status", rotulo]])}`
       : ""
   }`;
   $("#summary").querySelectorAll(".portal-journey-node").forEach((botao) => {
@@ -174,7 +201,7 @@ async function carregarPrazos() {
   try {
     const dados = await api("/v1/portal/prazos");
     box.innerHTML = dados.prazos?.length
-      ? dados.prazos.map((item) => `<div class="portal-row"><span><strong>${esc(item.tipo_descricao)}</strong> · ${esc(item.titulo)}</span><span>${esc(item.status)}${item.vencimento_em ? ` · vence ${formatarDataJornada(item.vencimento_em)}` : ""}</span></div>`).join("")
+      ? dados.prazos.map((item) => `<div class="portal-row"><span><strong>${esc(item.tipo_descricao)}</strong> · ${esc(item.titulo)}</span><span>${esc(rotulo(item.status))}${item.vencimento_em ? ` · vence ${formatarDataJornada(item.vencimento_em)}` : ""}</span></div>`).join("")
       : "<p>Nenhum prazo em aberto.</p>";
   } catch { box.innerHTML = "<p>Não foi possível carregar os prazos.</p>"; }
 }

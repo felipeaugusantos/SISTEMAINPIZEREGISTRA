@@ -7,6 +7,7 @@
       ["/admin/financeiro", "Visão geral", "overview"],
       ["/admin/financeiro/contas-a-receber", "Contas a receber", "receber"],
       ["/admin/financeiro/contas-a-pagar", "Contas a pagar", "pagar"],
+      ["/admin/financeiro/contas", "Contas e saldos"],
     ]],
     ["Conciliação e fiscal", [
       ["/admin/financeiro/conciliacao", "Conciliação"],

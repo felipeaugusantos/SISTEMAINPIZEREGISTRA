@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  <title>Contas e saldos — Zé Registra</title>
+  <link rel="stylesheet" href="/static/styles.css?v=73"><link rel="stylesheet" href="/static/admin-financeiro.css?v=20">
+  <link rel="stylesheet" href="/static/admin-financeiro-contas.css?v=2">
+  <script src="/static/admin-shell.js?v=62" defer></script><script src="/static/admin-financeiro-contas.js?v=1" defer></script>
+  <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
+  <link rel="stylesheet" href="/static/financeiro-zr.css?v=3" />
+  <script src="/static/financeiro-nav.js?v=2" defer></script>
+</head>
+<body class="admin-body" data-admin-section="finance">
+  <main class="admin-main finance-main">
+    <section class="finance-hero">
+      <div><p class="eyebrow">ONDE ESTÁ O DINHEIRO</p><h1>Contas e saldos</h1><p>Contas bancárias e caixas com saldo calculado: saldo inicial, mais as baixas feitas em cada conta, mais transferências e ajustes.</p></div>
+      <div class="hero-actions">
+        <a class="secondary-button" href="/admin/financeiro">← Voltar ao painel</a>
+        <button id="nova-conta" class="primary-button" type="button" hidden>Nova conta</button>
+        <button id="transferir" class="secondary-button" type="button" hidden>Transferir</button>
+      </div>
+    </section>
+    <nav class="finance-tabs" aria-label="Áreas do financeiro"><a href="/admin/financeiro">Visão geral</a><a href="/admin/financeiro/contas-a-pagar">Contas a pagar</a><a href="/admin/financeiro/contas-a-receber">Contas a receber</a><a class="active" href="/admin/financeiro/contas" aria-current="page">Contas e saldos</a></nav>
+    <div id="contas-message" class="status-message" hidden role="status" aria-live="polite"></div>
+
+    <section id="contas-metricas" class="finance-metrics" aria-label="Resumo das contas"></section>
+
+    <section class="finance-card">
+      <header class="finance-list-heading"><div><p class="eyebrow">CONTAS</p><h2>Saldo de cada conta hoje</h2><p>Baixas feitas sem escolher conta, e as anteriores a este recurso, não entram em nenhum saldo. Estornar uma baixa corrige o saldo sozinho.</p></div></header>
+      <div class="finance-table-scroll" tabindex="0" role="region" aria-label="Tabela de contas"><table class="finance-table">
+        <caption class="fluxo-caption">Contas financeiras e saldo atual</caption>
+        <thead><tr><th scope="col">Conta</th><th scope="col">Tipo</th><th scope="col">Saldo inicial</th><th scope="col" class="num">Saldo atual</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+        <tbody id="contas-tbody"><tr><td colspan="6">Carregando contas...</td></tr></tbody>
+      </table></div>
+    </section>
+  </main>
+
+  <dialog id="conta-dialog" class="finance-dialog compact"><form id="conta-form">
+    <header><div><p class="eyebrow">CADASTRO</p><h2 id="conta-titulo">Nova conta</h2></div><button type="button" data-close="conta-dialog" aria-label="Fechar">×</button></header>
+    <input name="id" type="hidden">
+    <label><span>Nome</span><input name="nome" minlength="2" maxlength="80" required></label>
+    <label><span>Tipo</span><select name="tipo"><option value="corrente">Conta corrente</option><option value="poupanca">Poupança</option><option value="caixa">Caixa</option><option value="investimento">Investimento</option><option value="outra">Outra</option></select></label>
+    <label data-so-nova><span>Saldo inicial (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="0,00"></label>
+    <label data-so-nova><span>Data do saldo inicial</span><input name="data_saldo_inicial" type="date" required></label>
+    <p class="finance-dialog-help" data-so-nova>Só baixas e movimentos a partir desta data entram no saldo. Depois, corrija diferenças com um ajuste de saldo.</p>
+    <footer><button class="secondary-button" type="button" data-close="conta-dialog">Cancelar</button><button class="primary-button" type="submit">Salvar conta</button></footer>
+  </form></dialog>
+
+  <dialog id="transferencia-dialog" class="finance-dialog compact"><form id="transferencia-form">
+    <header><div><p class="eyebrow">MOVIMENTAÇÃO</p><h2>Transferir entre contas</h2></div><button type="button" data-close="transferencia-dialog" aria-label="Fechar">×</button></header>
+    <label><span>Conta de origem</span><select name="origem_id" required></select></label>
+    <label><span>Conta de destino</span><select name="destino_id" required></select></label>
+    <label><span>Valor (R$)</span><input name="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required></label>
+    <label><span>Data</span><input name="data" type="date" required></label>
+    <label><span>Descrição (opcional)</span><input name="descricao" maxlength="200"></label>
+    <footer><button class="secondary-button" type="button" data-close="transferencia-dialog">Cancelar</button><button class="primary-button" type="submit">Transferir</button></footer>
+  </form></dialog>
+
+  <dialog id="ajuste-dialog" class="finance-dialog compact"><form id="ajuste-form">
+    <header><div><p class="eyebrow">CORREÇÃO DE SALDO</p><h2 id="ajuste-titulo">Ajustar saldo</h2></div><button type="button" data-close="ajuste-dialog" aria-label="Fechar">×</button></header>
+    <input name="id" type="hidden">
+    <label><span>Valor do ajuste (R$)</span><input name="valor" inputmode="decimal" autocomplete="off" placeholder="-50,00 ou 120,00" required></label>
+    <p class="finance-dialog-help">Positivo aumenta o saldo; negativo diminui. Use para diferenças com o banco, como tarifas.</p>
+    <label><span>Data</span><input name="data" type="date" required></label>
+    <label><span>Motivo</span><input name="motivo" minlength="5" maxlength="200" required></label>
+    <footer><button class="secondary-button" type="button" data-close="ajuste-dialog">Cancelar</button><button class="primary-button" type="submit">Registrar ajuste</button></footer>
+  </form></dialog>
+
+  <dialog id="extrato-dialog" class="finance-dialog"><form method="dialog" id="extrato-form">
+    <header><div><p class="eyebrow">EXTRATO</p><h2 id="extrato-titulo">Extrato da conta</h2></div><button type="button" data-close="extrato-dialog" aria-label="Fechar">×</button></header>
+    <div class="contas-periodo">
+      <label><span>De</span><input name="inicio" type="date" required></label>
+      <label><span>Até</span><input name="fim" type="date" required></label>
+      <button class="secondary-button" type="submit">Atualizar</button>
+    </div>
+    <p id="extrato-resumo" class="finance-dialog-help" role="status"></p>
+    <div class="finance-table-scroll" tabindex="0" role="region" aria-label="Lançamentos do extrato"><table class="finance-table">
+      <caption class="fluxo-caption">Lançamentos da conta no período</caption>
+      <thead><tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col" class="num">Valor</th><th scope="col" class="num">Saldo após</th></tr></thead>
+      <tbody id="extrato-tbody"><tr><td colspan="4">Nenhum período consultado.</td></tr></tbody>
+    </table></div>
+    <footer><button class="secondary-button" type="button" data-close="extrato-dialog">Fechar</button></footer>
+  </form></dialog>
+</body>
+</html>

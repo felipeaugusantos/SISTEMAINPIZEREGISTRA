@@ -20,6 +20,7 @@ from app.auth import UsuarioAutenticado
 from app.crm import normalizar_empresa
 from app.models import (
     CategoriaFinanceira,
+    ContaFinanceira,
     EmpresaCRM,
     FormaPagamentoFinanceira,
     PlanoContas,
@@ -79,8 +80,20 @@ async def referencias(
         .scalars()
         .all()
     )
+    contas_financeiras = (
+        (
+            await session.execute(
+                select(ContaFinanceira)
+                .where(ContaFinanceira.organizacao_id == usuario.organizacao_id, ContaFinanceira.ativa.is_(True))
+                .order_by(ContaFinanceira.nome)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return {
         "empresas": [],
+        "contas_financeiras": [{"id": x.id, "nome": x.nome, "tipo": x.tipo} for x in contas_financeiras],
         "contas_contabeis": [
             {"id": x.id, "codigo": x.codigo, "nome": x.nome, "natureza": x.natureza} for x in contas_contabeis
         ],

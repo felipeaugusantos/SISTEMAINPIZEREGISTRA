@@ -93,10 +93,10 @@ def test_pagina_financeira_e_protegida_por_permissao() -> None:
         assert "Controle contas a pagar e receber" in response.text
         assert "Novo lançamento" in response.text
         assert "admin-financeiro.css?v=20" in response.text
-        assert "admin-financeiro.js?v=20" in response.text
+        assert "admin-financeiro.js?v=21" in response.text
         assert 'id="company-search-query"' in response.text
         assert 'placeholder="Digite o nome ou / para carregar a lista"' in response.text
-        assert "financeiro-nav.js?v=1" in response.text
+        assert "financeiro-nav.js?v=2" in response.text
     finally:
         app.dependency_overrides.pop(obter_usuario_atual, None)
 
@@ -145,6 +145,7 @@ def test_telas_da_fase7_existem_e_sao_protegidas_por_permissao_financeira() -> N
         ("/admin/financeiro/conciliacao", "Conciliação bancária"),
         ("/admin/financeiro/nfse", "NFS-e"),
         ("/admin/financeiro/fluxo-de-caixa", "Fluxo de caixa projetado"),
+        ("/admin/financeiro/contas", "Contas e saldos"),
     ]
     app.dependency_overrides[obter_usuario_atual] = auth_override(
         usuario_teste(perfil="financeiro", permissoes={"finance.view"})

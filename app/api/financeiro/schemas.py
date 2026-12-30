@@ -115,6 +115,8 @@ class BaixaCreate(BaseModel):
     valor_pago: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     pago_em: date
     forma_pagamento_id: int
+    # Conta onde o dinheiro entrou ou saiu; sem ela a baixa não entra em nenhum saldo de conta.
+    conta_id: int | None = Field(default=None, ge=1)
     observacoes: str | None = Field(default=None, max_length=1000)
 
 

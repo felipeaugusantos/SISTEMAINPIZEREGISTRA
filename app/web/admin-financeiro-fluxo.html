@@ -5,24 +5,24 @@
   <title>Fluxo de caixa projetado — Zé Registra</title>
   <link rel="stylesheet" href="/static/styles.css?v=73"><link rel="stylesheet" href="/static/admin-financeiro.css?v=20">
   <link rel="stylesheet" href="/static/admin-financeiro-fluxo.css?v=1">
-  <script src="/static/admin-shell.js?v=62" defer></script><script src="/static/admin-financeiro-fluxo.js?v=1" defer></script>
+  <script src="/static/admin-shell.js?v=62" defer></script><script src="/static/admin-financeiro-fluxo.js?v=2" defer></script>
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
   <link rel="stylesheet" href="/static/financeiro-zr.css?v=3" />
-  <script src="/static/financeiro-nav.js?v=1" defer></script>
+  <script src="/static/financeiro-nav.js?v=2" defer></script>
 </head>
 <body class="admin-body" data-admin-section="finance">
   <main class="admin-main finance-main">
     <section class="finance-hero">
-      <div><p class="eyebrow">PREVISÃO DE CAIXA</p><h1>Fluxo de caixa projetado</h1><p>Quanto deve entrar e sair nos próximos dias, a partir do saldo que você informar e dos vencimentos ainda em aberto.</p></div>
+      <div><p class="eyebrow">PREVISÃO DE CAIXA</p><h1>Fluxo de caixa projetado</h1><p>Quanto deve entrar e sair nos próximos dias, a partir do saldo das suas contas (ou de um saldo que você informar) e dos vencimentos ainda em aberto.</p></div>
       <div class="hero-actions"><a class="secondary-button" href="/admin/financeiro">← Voltar ao painel</a></div>
     </section>
     <nav class="finance-tabs" aria-label="Áreas do financeiro"><a href="/admin/financeiro">Visão geral</a><a href="/admin/financeiro/contas-a-pagar">Contas a pagar</a><a href="/admin/financeiro/contas-a-receber">Contas a receber</a><a href="/admin/financeiro/categorias">Categorias</a><a href="/admin/financeiro/formas-pagamento">Formas de pagamento</a><a href="/admin/financeiro/plano-contas">Plano de contas &amp; DRE</a><a href="/admin/financeiro/lucratividade">Lucratividade</a><a href="/admin/financeiro/comissoes">Comissões</a><a href="/admin/financeiro/conciliacao">Conciliação</a><a href="/admin/financeiro/nfse">NFS-e</a><a class="active" href="/admin/financeiro/fluxo-de-caixa" aria-current="page">Fluxo de caixa</a></nav>
     <div id="fluxo-message" class="status-message" hidden role="status" aria-live="polite"></div>
 
     <section class="finance-card">
-      <header class="finance-list-heading"><div><p class="eyebrow">PARÂMETROS</p><h2>O que projetar</h2><p>O sistema ainda não guarda o saldo das contas bancárias: informe o saldo de hoje para a projeção partir dele.</p></div></header>
+      <header class="finance-list-heading"><div><p class="eyebrow">PARÂMETROS</p><h2>O que projetar</h2><p>Deixe o saldo em branco para partir da soma das <a href="/admin/financeiro/contas">contas cadastradas</a>, ou informe um valor para simular.</p></div></header>
       <form id="fluxo-form" class="fluxo-form">
-        <label><span>Saldo de hoje (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="0,00" value="0,00"></label>
+        <label><span>Saldo de hoje (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="Soma das contas"></label>
         <label><span>Janela</span><select name="dias"><option value="30" selected>30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option></select></label>
         <label><span>Agrupar por</span><select name="agrupamento"><option value="dia">Dia</option><option value="semana" selected>Semana</option><option value="mes">Mês</option></select></label>
         <button class="primary-button" type="submit">Projetar</button>
@@ -65,7 +65,7 @@
         <label><span>De</span><input name="inicio" type="date" required></label>
         <label><span>Até</span><input name="fim" type="date" required></label>
         <label><span>Agrupar por</span><select name="agrupamento"><option value="dia">Dia</option><option value="semana">Semana</option><option value="mes" selected>Mês</option></select></label>
-        <label><span>Saldo no início (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="0,00" value="0,00"></label>
+        <label><span>Saldo no início (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="Soma das contas"></label>
         <button class="primary-button" type="submit">Ver realizado</button>
       </form>
       <div id="realizado-message" class="status-message" hidden role="status" aria-live="polite"></div>

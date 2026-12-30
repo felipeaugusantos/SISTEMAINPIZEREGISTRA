@@ -23,6 +23,7 @@ const ADMIN = [
   ["admin-crm", "/admin/crm", "admin-crm.html"],
   ["admin-financeiro", "/admin/financeiro", "admin-financeiro.html"],
   ["admin-financeiro-fluxo", "/admin/financeiro/fluxo-de-caixa", "admin-financeiro-fluxo.html"],
+  ["admin-financeiro-contas", "/admin/financeiro/contas", "admin-financeiro-contas.html"],
   ["admin-juridico", "/admin/operacao-juridica", "admin-juridico.html"],
   ["admin-producao", "/admin/producao", "admin-producao.html"],
 ];
@@ -58,7 +59,25 @@ const FINANCEIRO = {
     ],
     total: 2, limite: 100, deslocamento: 0,
   },
-  "/v1/admin/financeiro/referencias": { empresas: [], categorias: [], formas_pagamento: [], contas_contabeis: [] },
+  "/v1/admin/financeiro/referencias": { empresas: [], categorias: [], formas_pagamento: [], contas_contabeis: [], contas_financeiras: [] },
+  "/v1/admin/financeiro/contas/1/extrato": {
+    conta: { id: 1, nome: "Itaú PJ", tipo: "corrente", ativa: true }, inicio: "2025-12-16", fim: "2026-01-15",
+    saldo_anterior: "10000.00",
+    itens: [
+      { origem: "baixa", id: 21, data: "2026-01-05", tipo: "recebimento", descricao: "Honorários (parcela 1)", valor: "5000.00", saldo_apos: "15000.00" },
+      { origem: "movimento", id: 3, data: "2026-01-10", tipo: "transferencia", descricao: "Transferência para Caixa da loja", valor: "-500.00", saldo_apos: "14500.00" },
+      { origem: "movimento", id: 4, data: "2026-01-12", tipo: "ajuste", descricao: "Tarifa não lançada", valor: "-150.00", saldo_apos: "14350.00" },
+    ],
+    totais: { entradas: "5000.00", saidas: "650.00", saldo_final: "14350.00" },
+  },
+  "/v1/admin/financeiro/contas": {
+    referencia: "2026-01-15", saldo_total: "15350.00", contas_ativas: 2,
+    itens: [
+      { id: 1, nome: "Itaú PJ", tipo: "corrente", ativa: true, saldo_inicial: "10000.00", data_saldo_inicial: "2026-01-01", saldo_atual: "14350.00" },
+      { id: 2, nome: "Caixa da loja", tipo: "caixa", ativa: true, saldo_inicial: "500.00", data_saldo_inicial: "2026-01-01", saldo_atual: "1000.00" },
+      { id: 3, nome: "Conta antiga", tipo: "poupanca", ativa: false, saldo_inicial: "0.00", data_saldo_inicial: "2025-06-01", saldo_atual: "0.00" },
+    ],
+  },
 };
 
 async function preparar(page) {

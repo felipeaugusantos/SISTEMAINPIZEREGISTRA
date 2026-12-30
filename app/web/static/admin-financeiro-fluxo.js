@@ -140,6 +140,78 @@ function desenharTabela() {
   document.querySelector("#fluxo-tbody").innerHTML = `${linhas}<tr><th scope="row">Total</th><td class="num">${dinheiro(t.entradas)}</td><td class="num">${dinheiro(t.saidas)}</td><td class="num">${dinheiro(t.liquido)}</td><td class="num">${dinheiro(t.saldo_final)}</td></tr>`;
 }
 
+// ---- Fluxo realizado: o que já foi baixado, na data da baixa ----
+const formRealizado = document.querySelector("#realizado-form");
+const msgRealizado = document.querySelector("#realizado-message");
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const COR_ENTRADA = "#1f6f4a";
+const COR_SAIDA = "#a02a20";
+
+function avisoRealizado(texto, tipo = "error") {
+  msgRealizado.hidden = !texto;
+  msgRealizado.textContent = texto || "";
+  msgRealizado.className = `status-message ${tipo}`;
+}
+
+async function carregarRealizado() {
+  const dados = Object.fromEntries(new FormData(formRealizado));
+  const saldo = lerValor(dados.saldo_inicial);
+  if (saldo === null) { avisoRealizado("Informe o saldo no formato 1.234,56 (até duas casas decimais)."); return; }
+  if (!dados.inicio || !dados.fim) { avisoRealizado("Informe as datas inicial e final."); return; }
+  avisoRealizado("Consultando o realizado...", "info");
+  try {
+    const parametros = new URLSearchParams({ inicio: dados.inicio, fim: dados.fim, agrupamento: dados.agrupamento, saldo_inicial: saldo });
+    const resposta = await fetch(`/v1/admin/financeiro/fluxo-caixa/realizado?${parametros}`);
+    const corpo = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) throw new Error((Array.isArray(corpo.detail) ? "Revise os valores informados." : corpo.detail) || "Não foi possível consultar o realizado.");
+    avisoRealizado("");
+    desenharRealizado(corpo);
+  } catch (erro) {
+    avisoRealizado(erro.message || "Não foi possível consultar o realizado.");
+  }
+}
+
+function desenharRealizado(r) {
+  const t = r.totais;
+  const resultado = Number(t.liquido);
+  document.querySelector("#realizado-metricas").innerHTML = `
+    <article class="receivable"><span>Recebido</span><strong>${dinheiro(t.entradas)}</strong><small>${r.quantidade.receber} baixa(s)</small></article>
+    <article class="payable"><span>Pago</span><strong>${dinheiro(t.saidas)}</strong><small>${r.quantidade.pagar} baixa(s)</small></article>
+    <article class="${resultado < 0 ? "danger" : ""}"><span>Resultado do período</span><strong>${dinheiro(t.liquido)}</strong><small>${resultado < 0 ? "Pagou mais do que recebeu" : "Recebeu mais do que pagou"}</small></article>
+    <article><span>Saldo em ${dia(r.fim)}</span><strong>${dinheiro(t.saldo_final)}</strong><small>Parte de ${dinheiro(r.saldo_inicial)}</small></article>`;
+
+  const L = 880, A = 300, esq = 96, dir = 16, topo = 14, baixo = 34;
+  const n = r.periodos.length;
+  const maximo = Math.max(1, ...r.periodos.flatMap((p) => [Number(p.entradas), Number(p.saidas)])) * 1.08;
+  const largura = (L - esq - dir) / n;
+  const barra = Math.min(34, largura / 2.6);
+  const y = (v) => topo + ((maximo - v) * (A - topo - baixo)) / maximo;
+  const base = y(0);
+  const barras = r.periodos.map((p, i) => {
+    const cx = esq + largura * i + largura / 2;
+    const e = Number(p.entradas), s = Number(p.saidas);
+    return `<rect x="${cx - barra - 1}" y="${y(e)}" width="${barra}" height="${base - y(e)}" fill="${COR_ENTRADA}"/><rect x="${cx + 1}" y="${y(s)}" width="${barra}" height="${base - y(s)}" fill="url(#hachura)" stroke="${COR_SAIDA}" stroke-width="1.5"/>`;
+  }).join("");
+  const rotulos = [0, Math.floor((n - 1) / 2), n - 1].filter((v, i, a) => a.indexOf(v) === i)
+    .map((i) => `<text x="${esq + largura * i + largura / 2}" y="${A - 10}" text-anchor="${n > 1 && i === 0 ? "start" : n > 1 && i === n - 1 ? "end" : "middle"}">${dia(r.periodos[i].inicio)}</text>`).join("");
+  const grade = [maximo / 1.08, 0].map((v) => `<line class="eixo" x1="${esq}" x2="${L - dir}" y1="${y(v)}" y2="${y(v)}"/><text x="${esq - 8}" y="${y(v) + 4}" text-anchor="end">${esc(moeda.format(v))}</text>`).join("");
+  const resumo = `Recebido ${dinheiro(t.entradas)}; pago ${dinheiro(t.saidas)}`;
+  document.querySelector("#realizado-grafico").innerHTML = `<svg viewBox="0 0 ${L} ${A}" role="img" aria-labelledby="realizado-grafico-titulo"><title id="realizado-grafico-titulo">Entradas e saídas realizadas de ${dia(r.inicio)} a ${dia(r.fim)}. ${esc(resumo)}.</title><defs><pattern id="hachura" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fff4f2"/><line x1="0" y1="0" x2="0" y2="6" stroke="${COR_SAIDA}" stroke-width="2.5"/></pattern></defs>${grade}${barras}${rotulos}</svg>`;
+  document.querySelector("#realizado-legenda").innerHTML = `<li><svg viewBox="0 0 34 10" aria-hidden="true"><rect width="34" height="10" fill="${COR_ENTRADA}"/></svg>Entradas (recebido)</li><li><svg viewBox="0 0 34 10" aria-hidden="true"><rect x="1" y="1" width="32" height="8" fill="url(#hachura)" stroke="${COR_SAIDA}" stroke-width="1.5"/></svg>Saídas (pago)</li>`;
+
+  document.querySelector("#realizado-caption").textContent = `De ${dia(r.inicio)} a ${dia(r.fim)}, por ${{ dia: "dia", semana: "semana", mes: "mês" }[r.agrupamento]}.`;
+  const linhas = r.periodos.map((p) => `<tr><th scope="row">${esc(periodo(p))}</th><td class="num">${dinheiro(p.entradas)}</td><td class="num">${dinheiro(p.saidas)}</td><td class="num">${dinheiro(p.liquido)}</td><td class="num${p.negativo ? " negativo" : ""}">${dinheiro(p.saldo_final)}</td></tr>`).join("");
+  document.querySelector("#realizado-tbody").innerHTML = `${linhas}<tr><th scope="row">Total</th><td class="num">${dinheiro(t.entradas)}</td><td class="num">${dinheiro(t.saidas)}</td><td class="num">${dinheiro(t.liquido)}</td><td class="num">${dinheiro(t.saldo_final)}</td></tr>`;
+}
+
+(() => {
+  const hoje = new Date();
+  formRealizado.elements.inicio.value = iso(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
+  formRealizado.elements.fim.value = iso(hoje);
+})();
+formRealizado.addEventListener("submit", (evento) => { evento.preventDefault(); carregarRealizado(); });
+
 form.addEventListener("submit", (evento) => { evento.preventDefault(); carregar(); });
 document.querySelector("#fluxo-cenario").addEventListener("change", () => ultimo && desenharTabela());
 carregar();
+carregarRealizado();

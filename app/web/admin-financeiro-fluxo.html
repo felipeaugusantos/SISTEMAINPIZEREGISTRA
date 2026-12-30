@@ -59,5 +59,24 @@
       </table></div>
       <p class="fluxo-nota">Parcelas vencidas e ainda abertas entram na data de hoje. Recorrências ainda não geradas não entram na projeção: use "Gerar títulos" para criá-las.</p>
     </section>
+    <section class="finance-card" id="realizado">
+      <header class="finance-list-heading"><div><p class="eyebrow">O QUE JÁ ACONTECEU</p><h2>Fluxo de caixa realizado</h2><p>Recebimentos e pagamentos efetivamente baixados, na data da baixa. Um estorno tira a parcela daqui.</p></div></header>
+      <form id="realizado-form" class="fluxo-form fluxo-form-realizado">
+        <label><span>De</span><input name="inicio" type="date" required></label>
+        <label><span>Até</span><input name="fim" type="date" required></label>
+        <label><span>Agrupar por</span><select name="agrupamento"><option value="dia">Dia</option><option value="semana">Semana</option><option value="mes" selected>Mês</option></select></label>
+        <label><span>Saldo no início (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="0,00" value="0,00"></label>
+        <button class="primary-button" type="submit">Ver realizado</button>
+      </form>
+      <div id="realizado-message" class="status-message" hidden role="status" aria-live="polite"></div>
+      <section id="realizado-metricas" class="finance-metrics" aria-label="Resumo do realizado"></section>
+      <div id="realizado-grafico" class="fluxo-grafico" tabindex="0" role="region" aria-label="Gráfico de entradas e saídas realizadas"></div>
+      <ul id="realizado-legenda" class="fluxo-legenda" aria-label="Legenda do gráfico"></ul>
+      <div class="finance-table-scroll" tabindex="0" role="region" aria-label="Tabela do fluxo realizado"><table class="finance-table">
+        <caption class="fluxo-caption" id="realizado-caption">Realizado por período</caption>
+        <thead><tr><th scope="col">Período</th><th scope="col" class="num">Entradas</th><th scope="col" class="num">Saídas</th><th scope="col" class="num">Resultado</th><th scope="col" class="num">Saldo acumulado</th></tr></thead>
+        <tbody id="realizado-tbody"><tr><td colspan="5">Nenhum período consultado.</td></tr></tbody>
+      </table></div>
+    </section>
   </main>
 </body></html>

@@ -112,6 +112,15 @@ function cenarioFluxo(entradas, saidas, saldoInicial) {
 }
 const SAIDAS_FLUXO = [1200, 3100, 1800, 2600, 400];
 const FLUXO = {
+  "/v1/admin/financeiro/fluxo-caixa/realizado": {
+    inicio: "2026-01-01", fim: "2026-01-15", agrupamento: "mes", saldo_inicial: "0.00",
+    quantidade: { receber: 3, pagar: 2 },
+    periodos: [{
+      inicio: "2026-01-01", fim: "2026-01-15", entradas: "4200.00", saidas: "1500.00",
+      liquido: "2700.00", saldo_final: "2700.00", negativo: false,
+    }],
+    totais: { entradas: "4200.00", saidas: "1500.00", liquido: "2700.00", saldo_final: "2700.00" },
+  },
   "/v1/admin/financeiro/fluxo-caixa": {
     referencia: "2026-01-15", fim: "2026-02-14", dias: 30, agrupamento: "semana", saldo_inicial: "12000.00",
     parametros: { atraso_dias: 15, reducao_pct: "10.00", antecipacao_dias: 7, aumento_pct: "5.00" },

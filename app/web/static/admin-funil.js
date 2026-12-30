@@ -4,7 +4,6 @@ async function funilApi(url) {
   return r.json();
 }
 function funilEsc(v) { const s = document.createElement("span"); s.textContent = v ?? ""; return s.innerHTML; }
-function funilMsg(text) { const m = document.querySelector("#funil-message"); m.hidden = false; m.textContent = text; m.className = "status-message error"; }
 function funilPct(x) { return (x * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%"; }
 function funilMoeda(x) { return Number(x || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
 // Evita style="width:...%" inline (bloqueado pelo CSP style-src estrito): arredonda
@@ -61,9 +60,23 @@ function funilRender(d) {
   document.querySelector("#funil-origem").innerHTML = `<div class="funil-table-scroll"><table class="funil-table"><thead><tr><th>Origem</th><th>Total</th><th>Ganhos</th><th>Perdidos</th><th>Conversão</th></tr></thead><tbody>${linhasOrigem || `<tr><td colspan="5" class="funil-empty">Sem dados.</td></tr>`}</tbody></table></div>`;
 }
 
-funilApi("/v1/admin/leads-dashboard")
-  .then(funilRender)
-  .catch(() => { const s = document.querySelector("#overview-funil"); if (s) s.hidden = true; });
+async function carregarFunil() {
+  const mensagem = document.querySelector("#funil-message");
+  mensagem.hidden = false;
+  mensagem.className = "status-message loading";
+  mensagem.textContent = "Carregando funil…";
+  try {
+    const resposta = await fetch("/v1/admin/leads-dashboard");
+    // Sem acesso (perfil ou plano): a seção não se aplica a esta conta.
+    if (resposta.status === 403) { document.querySelector("#overview-funil").hidden = true; return; }
+    if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    funilRender(await resposta.json());
+    mensagem.hidden = true;
+  } catch {
+    window.zrErro(mensagem, "Não foi possível carregar o funil.", carregarFunil);
+  }
+}
+carregarFunil();
 
 // Item 50 da auditoria completa do CRM (06/09/2026): metas mensais de leads
 // ganhos e valor faturado por operador. Não existe registro de "meta de
@@ -81,11 +94,12 @@ function metasLinha(item, editavel) {
   const progressoValor = item.meta_valor_faturado > 0
     ? Math.min(100, Math.round((Number(item.valor_faturado) / Number(item.meta_valor_faturado)) * 100))
     : null;
+  const nome = funilEsc(item.nome || "Equipe").replace(/"/g, "&quot;");
   const metaLeadsCell = editavel
-    ? `<input type="number" min="0" class="meta-input" data-campo="meta_leads_ganhos" value="${item.meta_leads_ganhos}">`
+    ? `<input type="number" min="0" aria-label="Meta de leads de ${nome}" class="meta-input" data-campo="meta_leads_ganhos" value="${item.meta_leads_ganhos}">`
     : funilEsc(String(item.meta_leads_ganhos));
   const metaValorCell = editavel
-    ? `<input type="number" min="0" step="0.01" class="meta-input" data-campo="meta_valor_faturado" value="${item.meta_valor_faturado}">`
+    ? `<input type="number" min="0" step="0.01" aria-label="Meta em reais de ${nome}" class="meta-input" data-campo="meta_valor_faturado" value="${item.meta_valor_faturado}">`
     : funilMoeda(item.meta_valor_faturado);
   return `<tr${item.operador_id ? ` data-operador-id="${item.operador_id}"` : ""}>
     <td><strong>${funilEsc(item.nome || "Equipe")}</strong></td>
@@ -93,12 +107,12 @@ function metasLinha(item, editavel) {
     <td>${funilEsc(String(item.leads_ganhos))}${progresso !== null ? ` <small>(${progresso}%)</small>` : ""}</td>
     <td>${metaValorCell}</td>
     <td>${funilMoeda(item.valor_faturado)}${progressoValor !== null ? ` <small>(${progressoValor}%)</small>` : ""}</td>
-    ${editavel ? `<td><button type="button" class="secondary-button salvar-meta">Salvar</button></td>` : "<td></td>"}
+    ${editavel ? `<td><button type="button" class="secondary-button salvar-meta" aria-label="Salvar meta de ${nome}">Salvar</button></td>` : "<td></td>"}
   </tr>`;
 }
 
-function renderMetas(dados) {
-  const linhas = [metasLinha(dados.equipe, false), ...dados.operadores.map(item => metasLinha(item, true))].join("");
+function renderMetas(dados, editavel) {
+  const linhas = [metasLinha(dados.equipe, false), ...dados.operadores.map(item => metasLinha(item, editavel))].join("");
   document.querySelector("#funil-metas").innerHTML = `<div class="funil-table-scroll"><table class="funil-table"><thead><tr><th>Operador</th><th>Meta leads</th><th>Leads ganhos</th><th>Meta R$</th><th>Faturado</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
   document.querySelectorAll("#funil-metas .salvar-meta").forEach(botao => botao.addEventListener("click", async () => {
     const linha = botao.closest("tr");
@@ -128,11 +142,20 @@ function renderMetas(dados) {
   }));
 }
 
-function carregarMetas() {
+async function carregarMetas() {
   const periodo = document.querySelector("#metas-periodo").value || metasPeriodoAtual();
-  funilApi(`/v1/admin/crm/metas?periodo=${encodeURIComponent(periodo)}`)
-    .then(renderMetas)
-    .catch(() => { document.querySelector("#funil-metas").innerHTML = `<p class="funil-empty">Não foi possível carregar as metas.</p>`; });
+  const area = document.querySelector("#funil-metas");
+  if (!await window.zrPode("crm.view")) {
+    area.innerHTML = `<p class="funil-empty">Sua conta não tem acesso às metas do CRM.</p>`;
+    return;
+  }
+  try {
+    const dados = await funilApi(`/v1/admin/crm/metas?periodo=${encodeURIComponent(periodo)}`);
+    renderMetas(dados, await window.zrPode("crm.manage"));
+  } catch {
+    area.innerHTML = `<div class="status-message" role="alert"></div>`;
+    window.zrErro(area.firstElementChild, "Não foi possível carregar as metas.", carregarMetas);
+  }
 }
 
 const metasPeriodoInput = document.querySelector("#metas-periodo");

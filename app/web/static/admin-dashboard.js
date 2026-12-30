@@ -10,6 +10,33 @@ function setBarWidth(el, percentual) {
   el.classList.add(`w-pct-${passo}`);
 }
 
+// Permissões efetivas da sessão (mesma regra do cabeçalho). Sem sessão, não libera ação.
+window.zrPode = async (chave) => {
+  try {
+    const user = await window.ZRAdminSession.load();
+    return Array.isArray(user.permissoes_efetivas)
+      ? user.permissoes_efetivas.includes(chave)
+      : user.superadmin || user.perfil === "administrador" || (user.permissoes || []).includes(chave);
+  } catch { return false; }
+};
+
+// Mensagem de erro com nova tentativa, usada pelas seções do painel.
+window.zrErro = (elemento, texto, tentar) => {
+  elemento.hidden = false;
+  elemento.textContent = `${texto} `;
+  elemento.className = "status-message error";
+  const botao = document.createElement("button");
+  botao.type = "button";
+  botao.className = "secondary-button";
+  botao.textContent = "Tentar novamente";
+  botao.addEventListener("click", () => {
+    elemento.textContent = "Carregando…";
+    elemento.className = "status-message loading";
+    tentar();
+  });
+  elemento.append(botao);
+};
+
 async function configureRecentExecutions() {
   const response = await fetch("/v1/auth/me");
   if (!response.ok) return;
@@ -83,7 +110,9 @@ async function loadOverview() {
   document.querySelector("#priority-reviews").textContent = formatNumber(data.riscos_pendentes_revisao);
   document.querySelector("#overview-model").textContent = "Motor determinístico e aprendizado supervisionado ativos";
   overviewMessage.textContent = "";
-  overviewMessage.classList.remove("loading");
+  overviewMessage.className = "status-message";
+  document.querySelector(".system-live").lastChild.textContent = " Sistema operacional";
+  document.querySelector(".system-live i").hidden = false;
 }
 
 // Tendência: fluxo dos últimos 30 dias contra os 30 anteriores.
@@ -184,9 +213,11 @@ function buildExecCards(data) {
 
 async function loadExecPanel() {
   const response = await fetch("/v1/admin/painel-executivo");
-  if (!response.ok) return;
+  if (response.status === 403) return;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   const cards = buildExecCards(data);
+  document.querySelector("#exec-message").hidden = true;
   if (!cards.length) return;
   // Conteúdo montado apenas com literais e valores passados por escapeHtml/formatadores.
   document.querySelector("#exec-grid").innerHTML = cards.join("");
@@ -215,13 +246,14 @@ function flowRows(items) {
 async function loadFlowIndicators() {
   const period = document.querySelector("#flow-period").value;
   const response = await fetch(`/v1/admin/indicadores-fluxo?dias=${encodeURIComponent(period)}`);
-  if (!response.ok) return;
+  if (response.status === 403) return;
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const data = await response.json();
   const max = Math.max(1, ...data.etapas.map((item) => item.total));
   document.querySelector("#flow-stages").innerHTML = data.etapas.map((item, index) => {
     const previousTotal = index ? data.etapas[index - 1].total : null;
     const conversion = previousTotal ? item.total / previousTotal : null;
-    return `<article><div><span>${escapeHtml(item.label)}</span><strong>${formatNumber(item.total)}</strong></div><div class="flow-track"><i class="w-pct-${Math.round((item.total / max * 100) / 5) * 5}"></i></div>${index ? `<small>${flowPercent(conversion)} da etapa anterior</small>` : "<small>Base da coorte</small>"}</article>`;
+    return `<article><div><span>${escapeHtml(item.label)}</span><strong>${formatNumber(item.total)}</strong></div><div class="flow-track"><i class="w-pct-${item.total ? Math.max(5, Math.round((item.total / max * 100) / 5) * 5) : 0}"></i></div>${index ? `<small>${flowPercent(conversion)} da etapa anterior</small>` : "<small>Base da coorte</small>"}</article>`;
   }).join("");
 
   const rates = data.taxas || {};
@@ -261,8 +293,25 @@ document.querySelector("#flow-period").addEventListener("change", () => {
   const message = document.querySelector("#flow-message");
   message.textContent = "Calculando indicadores…";
   message.className = "status-message loading";
-  loadFlowIndicators().catch(() => {});
+  atualizarFluxo();
 });
+
+function atualizarFluxo() {
+  loadFlowIndicators().catch(() => {
+    document.querySelector("#flow-stages").innerHTML = "";
+    ["#flow-rates", "#flow-times", "#flow-bottlenecks"].forEach((id) => { document.querySelector(id).innerHTML = ""; });
+    window.zrErro(document.querySelector("#flow-message"), "Não foi possível calcular os indicadores.", atualizarFluxo);
+    document.querySelector("#flow-indicators").hidden = false;
+  });
+}
+
+function atualizarResumoExecutivo() {
+  loadExecPanel().catch(() => {
+    document.querySelector("#exec-grid").innerHTML = "";
+    window.zrErro(document.querySelector("#exec-message"), "Não foi possível carregar o resumo executivo.", atualizarResumoExecutivo);
+    document.querySelector("#exec-panel").hidden = false;
+  });
+}
 
 // Achado do usuário (21/09/2026): "mensagem_portal" (mensagem não lida do
 // cliente) virava "Sistema" aqui -- o rótulo era um binário jurídico/sistema
@@ -310,6 +359,7 @@ async function loadNotifications() {
   const count = document.querySelector("#notif-count");
   const list = document.querySelector("#notif-list");
   if (rotinas && Number.isSafeInteger(rotinas.total) && Array.isArray(rotinas.itens)) {
+    document.querySelector("#notif-toggle").setAttribute("aria-label", rotinas.total ? `Notificações pendentes (${rotinas.total})` : "Notificações pendentes");
     badge.hidden = rotinas.total === 0;
     badge.textContent = rotinas.total > 99 ? "99+" : String(rotinas.total);
     count.textContent = rotinas.total === 0 ? "Tudo em dia" : `${rotinas.total} alerta(s) operacional(is) não lido(s)`;
@@ -361,6 +411,13 @@ notifToggle.addEventListener("click", (event) => {
   const open = notifPanel.hidden;
   notifPanel.hidden = !open;
   notifToggle.setAttribute("aria-expanded", String(open));
+  if (open) notifPanel.focus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || notifPanel.hidden) return;
+  notifPanel.hidden = true;
+  notifToggle.setAttribute("aria-expanded", "false");
+  notifToggle.focus();
 });
 document.addEventListener("click", (event) => {
   if (!notifPanel.hidden && !event.target.closest(".notif-wrap")) {
@@ -373,6 +430,15 @@ function renderHealth(id, healthy) {
   const element = document.querySelector(id);
   element.classList.toggle("healthy", healthy);
   element.classList.toggle("unhealthy", !healthy);
+  const estado = healthy ? "operacional" : "com falha";
+  element.title = estado;
+  let texto = element.querySelector(".zr-so-leitor");
+  if (!texto) {
+    texto = document.createElement("span");
+    texto.className = "zr-so-leitor";
+    element.append(texto);
+  }
+  texto.textContent = `: ${estado}`;
 }
 
 function renderCurrent(item) {
@@ -390,6 +456,7 @@ function renderCurrent(item) {
     : interval;
   document.querySelector("#rpi-current-progress").textContent = `${item.progresso_percentual}%`;
   setBarWidth(document.querySelector("#rpi-progress-bar"), item.progresso_percentual);
+  document.querySelector(".rpi-progress").setAttribute("aria-valuenow", String(item.progresso_percentual));
   document.querySelector("#rpi-current-message").textContent = item.mensagem || statusLabel(item.status);
   document.querySelector("#rpi-count-editions").textContent = `${item.edicoes_processadas}/${item.edicoes_total}`;
   document.querySelector("#rpi-count-records").textContent = formatNumber(item.registros_processados);
@@ -399,6 +466,10 @@ function renderCurrent(item) {
 }
 
 let historyItems = [];
+let podeSincronizar = false;
+let historicoDesenhado = "";
+let rpiFalhou = false;
+let rpiCarregada = false;
 let historyPage = 0;
 let HISTORY_PAGE_SIZE = 5;
 
@@ -437,7 +508,7 @@ function renderHistory(items) {
       ? item.rpi_inicio === item.rpi_fim ? `RPI ${item.rpi_inicio}` : `${item.rpi_inicio}–${item.rpi_fim}`
       : "—";
     const result = item.erro || item.mensagem || statusLabel(item.status);
-    const retry = item.status === "falhou"
+    const retry = item.status === "falhou" && podeSincronizar
       ? `<button type="button" class="rpi-retry" data-execution-id="${item.id}">Tentar novamente</button>`
       : "";
     return `<tr>
@@ -485,6 +556,7 @@ async function loadRpiMonitor() {
     // verdade sobre a permissão (403 = sem acesso); só escondemos aqui em
     // vez de duplicar a checagem de permissão no frontend.
     document.querySelector("#rpi-monitor").hidden = true;
+    clearInterval(rpiTimer);
     return;
   }
   if (!response.ok) {
@@ -492,6 +564,14 @@ async function loadRpiMonitor() {
     throw new Error(corpo.detail || `Não foi possível carregar o monitoramento da RPI (HTTP ${response.status}).`);
   }
   const data = await response.json();
+  rpiCarregada = true;
+  if (rpiFalhou) {
+    rpiFalhou = false;
+    rpiActionMessage.textContent = "";
+    rpiActionMessage.className = "status-message";
+  }
+  podeSincronizar = await window.zrPode("rpi.sync");
+  syncNowButton.hidden = !podeSincronizar;
   const badge = document.querySelector("#rpi-status-badge");
   badge.textContent = data.status_rotulo;
   badge.className = `rpi-status-badge ${data.status_cor}`;
@@ -508,7 +588,12 @@ async function loadRpiMonitor() {
   renderHealth("#rpi-health-db", data.saude.banco);
   renderHealth("#rpi-health-sync", data.saude.sincronizador);
   renderCurrent(data.execucao_atual);
-  renderHistory(data.historico);
+  // Só redesenha quando muda: preserva o foco e o número de página digitado.
+  const assinatura = JSON.stringify([data.historico, podeSincronizar]);
+  if (assinatura !== historicoDesenhado) {
+    historicoDesenhado = assinatura;
+    renderHistory(data.historico);
+  }
   renderRpiSummary(data);
   const errorBox = document.querySelector("#rpi-error");
   errorBox.hidden = !data.ultimo_erro;
@@ -555,21 +640,36 @@ document.querySelector("#rpi-history").addEventListener("click", (event) => {
   });
 });
 
-loadOverview().catch((error) => {
-  overviewMessage.textContent = error.message;
-  overviewMessage.classList.remove("loading");
-  overviewMessage.classList.add("error");
-});
-loadExecPanel().catch(() => {});
-loadFlowIndicators().catch(() => {});
+function atualizarIndicadores() {
+  loadOverview().catch((error) => {
+    window.zrErro(overviewMessage, error.message, atualizarIndicadores);
+    document.querySelector(".system-live").lastChild.textContent = " Indicadores indisponíveis";
+    document.querySelector(".system-live i").hidden = true;
+    document.querySelector("#overview-model").textContent = "Não foi possível carregar os indicadores.";
+  });
+}
+atualizarIndicadores();
+atualizarResumoExecutivo();
+atualizarFluxo();
 loadNotifications().catch(() => {});
 setInterval(() => loadNotifications().catch(() => {}), 60_000);
 configureRecentExecutions().catch(() => {});
-loadRpiMonitor().catch((error) => {
-  rpiActionMessage.textContent = error.message;
-  rpiActionMessage.className = "status-message error";
-});
-setInterval(() => loadRpiMonitor().catch(() => {}), 10_000);
+function atualizarRpi() {
+  loadRpiMonitor().catch((error) => {
+    // Evita repetir o aviso (e o anúncio no leitor de tela) a cada 10 segundos.
+    if (rpiFalhou) return;
+    rpiFalhou = true;
+    if (!rpiCarregada) {
+      const badge = document.querySelector("#rpi-status-badge");
+      badge.textContent = "Indisponível";
+      badge.className = "rpi-status-badge cinza";
+      document.querySelector("#rpi-summary").textContent = "Status da RPI indisponível.";
+    }
+    window.zrErro(rpiActionMessage, rpiCarregada ? "Sem atualização: os dados abaixo podem estar desatualizados." : error.message, () => { rpiFalhou = false; atualizarRpi(); });
+  });
+}
+const rpiTimer = setInterval(atualizarRpi, 10_000);
+atualizarRpi();
 
 // Seções recolhíveis da Visão geral. A escolha de cada pessoa fica salva no navegador;
 // sem escolha, vale data-collapsed-default. Só o corpo some: o cabeçalho continua visível.

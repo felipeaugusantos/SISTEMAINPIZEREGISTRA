@@ -1,4 +1,11 @@
-"""Fluxo de caixa projetado (regime de caixa, a partir de hoje).
+"""Fluxo de caixa projetado e realizado (regime de caixa).
+
+O realizado (``/fluxo-caixa/realizado``) soma o que foi efetivamente baixado: parcelas
+pagas de lançamentos não cancelados, na data do pagamento (``pago_em``), com o valor pago.
+Estorno devolve a parcela a "aberta" e some do realizado. Recebimentos são as entradas e
+pagamentos as saídas; o saldo parte do saldo informado para o início do período.
+
+Projetado (a partir de hoje):
 
 A projeção parte de um saldo informado pela pessoa (o sistema ainda não guarda
 saldo de contas bancárias) e soma, dia a dia, o que ainda está pendente:
@@ -22,7 +29,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select
 
 from app.api.financeiro.comum import PREFIXO_FINANCEIRO, SessionDep, ViewDep
@@ -186,6 +193,97 @@ def projetar(
         },
         "cenarios": cenarios,
     }
+
+
+# (tipo, data do pagamento, valor pago)
+Baixa = tuple[str, date, Decimal]
+
+
+def realizar(baixas: list[Baixa], inicio: date, fim: date, agrupamento: Agrupamento, saldo_inicial: Decimal) -> dict:
+    """Fluxo de caixa realizado: entradas e saídas efetivas por período, com saldo acumulado."""
+    janela = periodos(inicio, fim, agrupamento)
+    entradas = [Decimal(0)] * len(janela)
+    saidas = [Decimal(0)] * len(janela)
+    quantidade = {"receber": 0, "pagar": 0}
+    for tipo, pago_em, valor in baixas:
+        if tipo not in quantidade or not inicio <= pago_em <= fim:
+            continue
+        for indice, (de, ate) in enumerate(janela):
+            if de <= pago_em <= ate:
+                if tipo == "receber":
+                    entradas[indice] += valor
+                else:
+                    saidas[indice] += valor
+                quantidade[tipo] += 1
+                break
+
+    saldo = saldo_inicial
+    linhas = []
+    for (de, ate), entrada, saida in zip(janela, entradas, saidas, strict=True):
+        saldo += entrada - saida
+        linhas.append(
+            {
+                "inicio": de,
+                "fim": ate,
+                "entradas": entrada,
+                "saidas": saida,
+                "liquido": entrada - saida,
+                "saldo_final": saldo,
+                "negativo": saldo < 0,
+            }
+        )
+    total_entradas, total_saidas = sum(entradas, Decimal(0)), sum(saidas, Decimal(0))
+    return {
+        "inicio": inicio,
+        "fim": fim,
+        "agrupamento": agrupamento,
+        "saldo_inicial": saldo_inicial,
+        "quantidade": quantidade,
+        "periodos": linhas,
+        "totais": {
+            "entradas": total_entradas,
+            "saidas": total_saidas,
+            "liquido": total_entradas - total_saidas,
+            "saldo_final": saldo,
+        },
+    }
+
+
+@router.get("/fluxo-caixa/realizado")
+async def obter_fluxo_caixa_realizado(
+    session: SessionDep,
+    usuario: ViewDep,
+    inicio: date | None = None,
+    fim: date | None = None,
+    agrupamento: Agrupamento = "semana",
+    saldo_inicial: Annotated[
+        Decimal, Query(ge=-LIMITE_VALOR, le=LIMITE_VALOR, max_digits=15, decimal_places=2)
+    ] = Decimal(0),
+) -> dict:
+    hoje = hoje_brasil()
+    fim = fim or hoje
+    inicio = inicio or fim.replace(day=1)
+    if inicio > fim:
+        raise HTTPException(422, "A data inicial não pode ser depois da final")
+    if (fim - inicio).days > 366:
+        raise HTTPException(422, "O período do fluxo realizado é de no máximo 366 dias")
+    linhas = (
+        await session.execute(
+            select(LancamentoFinanceiro.tipo, ParcelaFinanceira.pago_em, ParcelaFinanceira.valor_pago)
+            .join(LancamentoFinanceiro, LancamentoFinanceiro.id == ParcelaFinanceira.lancamento_id)
+            .where(
+                ParcelaFinanceira.organizacao_id == usuario.organizacao_id,
+                LancamentoFinanceiro.organizacao_id == usuario.organizacao_id,
+                LancamentoFinanceiro.status != "cancelado",
+                ParcelaFinanceira.status == "paga",
+                ParcelaFinanceira.pago_em.is_not(None),
+                ParcelaFinanceira.pago_em >= inicio,
+                ParcelaFinanceira.pago_em <= fim,
+            )
+        )
+    ).all()
+    baixas = [(tipo, pago_em, Decimal(valor)) for tipo, pago_em, valor in linhas if valor is not None]
+    return realizar(baixas, inicio, fim, agrupamento, saldo_inicial)
 
 
 @router.get("/fluxo-caixa")

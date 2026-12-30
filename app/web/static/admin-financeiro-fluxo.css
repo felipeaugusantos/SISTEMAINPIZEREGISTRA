@@ -26,3 +26,7 @@
 .fluxo-caption{padding-left:2px}
 .admin-body .finance-table tbody th{background:transparent;color:#1d2b23}
 .finance-table td.num,.finance-table tbody th{white-space:nowrap}
+.fluxo-form-realizado{grid-template-columns:repeat(4,minmax(0,1fr)) auto;margin-bottom:14px}
+.finance-card #realizado-metricas{margin:14px 0}
+@media(max-width:900px){.fluxo-form-realizado{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.fluxo-form-realizado{grid-template-columns:1fr}}

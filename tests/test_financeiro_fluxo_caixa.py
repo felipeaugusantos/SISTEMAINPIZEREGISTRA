@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.api.financeiro.fluxo_caixa as modulo
-from app.api.financeiro.fluxo_caixa import ajustar, periodos, projetar
+from app.api.financeiro.fluxo_caixa import ajustar, periodos, projetar, realizar
 from app.auth import obter_usuario_atual
 from app.database import get_session
 from app.main import app
@@ -158,3 +158,52 @@ def test_endpoint_valida_parametros_e_exige_permissao(monkeypatch: pytest.Monkey
     assert _chamar("/v1/admin/financeiro/fluxo-caixa?agrupamento=ano").status_code == 422
     assert _chamar("/v1/admin/financeiro/fluxo-caixa?reducao_pct=150").status_code == 422
     assert _chamar("/v1/admin/financeiro/fluxo-caixa", permissoes=set()).status_code == 403
+
+
+def test_realizado_soma_baixas_por_periodo_e_acumula_o_saldo() -> None:
+    baixas = [
+        ("receber", date(2026, 12, 2), D("1000")),
+        ("receber", date(2026, 12, 9), D("500")),
+        ("pagar", date(2026, 12, 3), D("300")),
+        ("pagar", date(2026, 12, 20), D("2000")),
+        ("receber", date(2026, 11, 30), D("999")),  # antes do período
+    ]
+    r = realizar(baixas, date(2026, 12, 1), date(2026, 12, 30), "semana", D("100"))
+    assert r["totais"] == {
+        "entradas": D("1500"),
+        "saidas": D("2300"),
+        "liquido": D("-800"),
+        "saldo_final": D("-700"),
+    }
+    assert r["quantidade"] == {"receber": 2, "pagar": 2}
+    assert [p["saldo_final"] for p in r["periodos"]][:2] == [D("800"), D("1300")]
+    assert r["periodos"][-1]["negativo"] is True
+    assert r["periodos"][0]["inicio"] == date(2026, 12, 1)
+
+
+def test_realizado_por_mes_cobre_o_periodo_e_sem_baixas_mantem_o_saldo() -> None:
+    r = realizar([], date(2026, 11, 15), date(2027, 1, 10), "mes", D("50"))
+    assert [(p["inicio"], p["fim"]) for p in r["periodos"]][0] == (date(2026, 11, 15), date(2026, 11, 30))
+    assert r["periodos"][-1]["fim"] == date(2027, 1, 10)
+    assert all(p["saldo_final"] == D("50") for p in r["periodos"])
+
+
+def test_endpoint_realizado_devolve_totais_e_valida_periodo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(modulo, "hoje_brasil", lambda: HOJE)
+    resposta = _chamar(
+        "/v1/admin/financeiro/fluxo-caixa/realizado?inicio=2026-12-01&fim=2026-12-30&agrupamento=mes&saldo_inicial=10",
+        ("receber", date(2026, 12, 5), D("200.00")),
+        ("pagar", date(2026, 12, 6), D("50.50")),
+    )
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["totais"]["saldo_final"] == "159.50"
+    assert corpo["quantidade"] == {"receber": 1, "pagar": 1}
+    assert corpo["periodos"][0]["inicio"] == "2026-12-01"
+    padrao = _chamar("/v1/admin/financeiro/fluxo-caixa/realizado")
+    assert padrao.status_code == 200
+    assert padrao.json()["inicio"] == "2026-12-01" and padrao.json()["fim"] == "2026-12-30"
+    base = "/v1/admin/financeiro/fluxo-caixa/realizado"
+    assert _chamar(f"{base}?inicio=2026-12-10&fim=2026-12-01").status_code == 422
+    assert _chamar(f"{base}?inicio=2025-01-01&fim=2026-12-30").status_code == 422
+    assert _chamar(base, permissoes=set()).status_code == 403

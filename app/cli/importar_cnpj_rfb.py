@@ -55,15 +55,17 @@ from datetime import datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 
 from app.database import session_factory
-from app.models import CacheEstabelecimentoRFB
+from app.models import CacheEstabelecimentoRFB, CacheSocioRFB
 from app.rfb_cnpj import (
     COLUNAS_EMPRESA,
     COLUNAS_ESTABELECIMENTO,
     COLUNAS_REFERENCIA,
     montar_registro_cache,
+    normalizar_data_rfb,
 )
 from app.settings import get_settings
 
@@ -184,8 +186,8 @@ async def carregar_empresas_por_cnpj_basico(base_url: str, periodo: str, progres
         conexao.execute("PRAGMA journal_mode=OFF")
         conexao.execute("PRAGMA synchronous=OFF")
         conexao.execute(
-            "CREATE TABLE empresas (cnpj_basico TEXT PRIMARY KEY, porte_empresa TEXT, razao_social TEXT) "
-            "WITHOUT ROWID"
+            "CREATE TABLE empresas (cnpj_basico TEXT PRIMARY KEY, porte_empresa TEXT, "
+            "razao_social TEXT, simples INTEGER, mei INTEGER) WITHOUT ROWID"
         )
         total = 0
         for indice in range(10):
@@ -194,7 +196,11 @@ async def carregar_empresas_por_cnpj_basico(base_url: str, periodo: str, progres
                 (registro["cnpj_basico"], registro["porte_empresa"], registro["razao_social"])
                 for registro in _registros(conteudo, COLUNAS_EMPRESA)
             ]
-            conexao.executemany("INSERT OR REPLACE INTO empresas VALUES (?, ?, ?)", lote)
+            conexao.executemany(
+                "INSERT OR REPLACE INTO empresas (cnpj_basico, porte_empresa, razao_social) "
+                "VALUES (?, ?, ?)",
+                lote,
+            )
             conexao.commit()
             total += len(lote)
             logger.info("Empresas%s.zip processado (%d cnpj_basico no índice)", indice, total)
@@ -203,6 +209,101 @@ async def carregar_empresas_por_cnpj_basico(base_url: str, periodo: str, progres
     finally:
         conexao.close()
     return caminho
+
+
+def carregar_simples_no_indice(conexao: sqlite3.Connection, base_url: str, periodo: str) -> int:
+    """Simples.zip -> colunas simples/mei do índice de empresas.
+
+    Layout: cnpj_basico; opcao_simples; data_opcao_simples; data_exclusao_simples;
+    opcao_mei; data_opcao_mei; data_exclusao_mei. O vínculo é por cnpj_basico
+    (empresa), então o update entra direto no índice que já existe em disco.
+    Sim = opção registrada e sem data de exclusão."""
+    conteudo = _baixar(f"{base_url}/{periodo}/Simples.zip")
+    total = 0
+    lote: list[tuple[int, int, str]] = []
+    for registro in _registros(
+        conteudo,
+        (
+            "cnpj_basico",
+            "opcao_simples",
+            "data_opcao_simples",
+            "data_exclusao_simples",
+            "opcao_mei",
+            "data_opcao_mei",
+            "data_exclusao_mei",
+        ),
+    ):
+        simples = 1 if registro["opcao_simples"] == "S" and not registro["data_exclusao_simples"] else 0
+        mei = 1 if registro["opcao_mei"] == "S" and not registro["data_exclusao_mei"] else 0
+        lote.append((simples, mei, registro["cnpj_basico"]))
+        if len(lote) >= 100_000:
+            conexao.executemany("UPDATE empresas SET simples = ?, mei = ? WHERE cnpj_basico = ?", lote)
+            conexao.commit()
+            total += len(lote)
+            lote = []
+    if lote:
+        conexao.executemany("UPDATE empresas SET simples = ?, mei = ? WHERE cnpj_basico = ?", lote)
+        conexao.commit()
+        total += len(lote)
+    logger.info("Simples.zip processado (%d empresas marcadas)", total)
+    return total
+
+
+COLUNAS_SOCIO = (
+    "cnpj_basico",
+    "identificador_socio",
+    "nome_socio",
+    "cnpj_cpf_socio",
+    "qualificacao_socio",
+    "data_entrada_sociedade",
+    "pais",
+    "representante_legal",
+    "nome_representante",
+    "qualificacao_representante",
+    "faixa_etaria",
+)
+
+
+async def carregar_socios(base_url: str, periodo: str, session, progresso: CallableProgresso | None = None) -> int:
+    """Socios0..9.zip -> cache_socios_rfb (retrato do mês: trunca e recarrega).
+
+    Fica fora do laço de estabelecimentos porque a chave é cnpj_basico, não o
+    CNPJ do estabelecimento. Roda depois do upsert dos estabelecimentos, para
+    uma falha aqui não deixar o cache de estabelecimentos pela metade."""
+    await session.execute(delete(CacheSocioRFB))
+    total = 0
+    for indice in range(10):
+        conteudo = _baixar(f"{base_url}/{periodo}/Socios{indice}.zip")
+        lote = []
+        for registro in _registros(conteudo, COLUNAS_SOCIO):
+            lote.append(
+                {
+                    "cnpj_basico": (registro["cnpj_basico"] or "").strip(),
+                    "identificador_socio": (registro["identificador_socio"] or "").strip() or None,
+                    "nome_socio": (registro["nome_socio"] or "").strip() or None,
+                    "cnpj_cpf_socio": (registro["cnpj_cpf_socio"] or "").strip() or None,
+                    "qualificacao_socio": (registro["qualificacao_socio"] or "").strip() or None,
+                    "data_entrada_sociedade": normalizar_data_rfb(registro["data_entrada_sociedade"]),
+                    "pais": (registro["pais"] or "").strip() or None,
+                    "representante_legal": (registro["representante_legal"] or "").strip() or None,
+                    "nome_representante": (registro["nome_representante"] or "").strip() or None,
+                    "qualificacao_representante": (registro["qualificacao_representante"] or "").strip() or None,
+                    "faixa_etaria": (registro["faixa_etaria"] or "").strip() or None,
+                }
+            )
+            if len(lote) >= TAMANHO_LOTE_UPSERT:
+                await session.execute(insert(CacheSocioRFB), lote)
+                await session.commit()
+                total += len(lote)
+                lote = []
+        if lote:
+            await session.execute(insert(CacheSocioRFB), lote)
+            await session.commit()
+            total += len(lote)
+        logger.info("Socios%s.zip processado (%d sócios no total)", indice, total)
+        if progresso:
+            await progresso(f"Carregando sócios {indice + 1}/10 ({total})", 0, 0)
+    return total
 
 
 async def importar(
@@ -227,6 +328,7 @@ async def importar(
     conexao_empresas = sqlite3.connect(str(caminho_indice_empresas))
     conexao_empresas.execute("PRAGMA mmap_size=2000000000")
     conexao_empresas.execute("PRAGMA cache_size=-200000")
+    carregar_simples_no_indice(conexao_empresas, base_url, periodo)
 
     total_processados = 0
     total_validos = 0
@@ -239,17 +341,24 @@ async def importar(
                 for estabelecimento in _registros(conteudo, COLUNAS_ESTABELECIMENTO):
                     total_processados += 1
                     linha = conexao_empresas.execute(
-                        "SELECT porte_empresa, razao_social FROM empresas WHERE cnpj_basico = ?",
+                        "SELECT porte_empresa, razao_social, simples, mei "
+                        "FROM empresas WHERE cnpj_basico = ?",
                         (estabelecimento["cnpj_basico"],),
                     ).fetchone()
-                    porte_empresa, razao_social = linha if linha else (None, None)
+                    porte_empresa, razao_social, simples, mei = (
+                        linha if linha else (None, None, None, None)
+                    )
                     if not razao_social:
                         continue
+                    simples = None if simples is None else bool(simples)
+                    mei = None if mei is None else bool(mei)
                     registro = montar_registro_cache(
                         estabelecimento,
                         porte_empresa=porte_empresa,
                         razao_social=razao_social,
                         municipios=municipios,
+                        simples=simples,
+                        mei=mei,
                     )
                     if registro is not None:
                         lote.append(registro)
@@ -268,13 +377,19 @@ async def importar(
             if lote:
                 await _upsert_lote(session, lote)
                 await session.commit()
+            total_socios = await carregar_socios(base_url, periodo, session, progresso)
     finally:
         conexao_empresas.close()
 
     if not limite_linhas:
         _limpar_cache(periodo)
 
-    return {"periodo": periodo, "processados": total_processados, "validos": total_validos}
+    return {
+        "periodo": periodo,
+        "processados": total_processados,
+        "validos": total_validos,
+        "socios": total_socios,
+    }
 
 
 def _limpar_cache(periodo: str) -> None:

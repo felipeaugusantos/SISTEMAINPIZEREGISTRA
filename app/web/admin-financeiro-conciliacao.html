@@ -5,10 +5,10 @@
   <title>Conciliação bancária — Zé Registra</title>
   <link rel="stylesheet" href="/static/styles.css?v=73"><link rel="stylesheet" href="/static/admin-financeiro.css?v=15">
   <script src="/static/admin-shell.js?v=62" defer></script><link rel="stylesheet" href="/static/admin-pagination.css?v=1"><script src="/static/admin-pagination.js?v=1" defer></script>
-  <script src="/static/admin-financeiro-conciliacao.js?v=5" defer></script>
+  <script src="/static/admin-financeiro-conciliacao.js?v=6" defer></script>
   <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
   <link rel="stylesheet" href="/static/financeiro-zr.css?v=3" />
-  <link rel="stylesheet" href="/static/admin-financeiro-conciliacao.css?v=1">
+  <link rel="stylesheet" href="/static/admin-financeiro-conciliacao.css?v=2">
   <script src="/static/financeiro-nav.js?v=2" defer></script>
 </head>
 <body class="admin-body" data-admin-section="finance">
@@ -31,10 +31,10 @@
     </section>
 
     <section class="finance-card">
-      <header class="finance-list-heading"><div><p class="eyebrow">IMPORTAR</p><h2>Extrato OFX</h2><p>Arquivo .ofx exportado do internet banking. Máximo 5 MB.</p></div></header>
+      <header class="finance-list-heading"><div><p class="eyebrow">IMPORTAR</p><h2>Extrato OFX ou CSV</h2><p>Arquivo .ofx ou .csv exportado do internet banking, até 5 MB. Antes de gravar, você confere o que será importado.</p></div></header>
       <form id="upload-form" class="upload-drop">
-        <input name="arquivo" type="file" accept=".ofx" required aria-label="Arquivo OFX do extrato">
-        <button class="primary-button" type="submit">Importar extrato</button>
+        <input name="arquivo" type="file" accept=".ofx,.csv,.txt" required aria-label="Arquivo OFX ou CSV do extrato">
+        <button class="primary-button" type="submit">Revisar e importar</button>
       </form>
     </section>
 
@@ -51,6 +51,19 @@
       <footer class="finance-pagination"><span id="transacoes-page">0 registros</span><div><button id="transacoes-prev" class="secondary-button" type="button" disabled>Anterior</button><button id="transacoes-next" class="secondary-button" type="button" disabled>Próxima</button></div></footer>
     </section>
   </main>
+
+  <dialog id="previa-dialog" class="finance-dialog"><form method="dialog" id="previa-form">
+    <header><div><p class="eyebrow">CONFERIR ANTES DE IMPORTAR</p><h2 id="previa-titulo">Prévia do extrato</h2></div><button type="button" data-close="previa-dialog" aria-label="Fechar">×</button></header>
+    <p id="previa-resumo" class="finance-dialog-help" role="status"></p>
+    <p id="previa-repetido" class="finance-dialog-help conc-alerta" hidden></p>
+    <details id="previa-erros" class="conc-erros" hidden><summary id="previa-erros-titulo"></summary><ul id="previa-erros-lista"></ul></details>
+    <div class="finance-table-scroll" tabindex="0" role="region" aria-label="Primeiras linhas do arquivo"><table class="finance-table">
+      <caption class="fluxo-caption" id="previa-caption">Primeiras linhas do arquivo</caption>
+      <thead><tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col" class="num">Valor</th><th scope="col">Situação</th></tr></thead>
+      <tbody id="previa-tbody"></tbody>
+    </table></div>
+    <footer><button class="secondary-button" type="button" data-close="previa-dialog">Cancelar</button><button class="primary-button" type="button" id="previa-confirmar">Confirmar importação</button></footer>
+  </form></dialog>
 
   <dialog id="conciliar-dialog" class="finance-dialog compact"><form id="conciliar-form">
     <header><div><p class="eyebrow">CONCILIAÇÃO MANUAL</p><h2>Escolher a parcela</h2></div><button type="button" data-close="conciliar-dialog" aria-label="Fechar">×</button></header>

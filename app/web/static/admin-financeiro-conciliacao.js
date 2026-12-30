@@ -11,7 +11,26 @@ function esc(value){const x=document.createElement("span");x.textContent=value??
 function show(text,kind="success"){msg.hidden=false;msg.textContent=text;msg.className=`status-message ${kind}`}
 async function api(url,options={}){const r=await fetch(url,options);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||`Operação não concluída (${r.status})`);return d}
 async function apiJson(url,options={}){options.headers={"Content-Type":"application/json",...(options.headers||{})};return api(url,options)}
-document.querySelector("#upload-form").addEventListener("submit",async e=>{e.preventDefault();const uploadForm=e.currentTarget;const form=new FormData(uploadForm);try{const r=await api("/v1/admin/financeiro/conciliacao/importar",{method:"POST",body:form});show(`${r.importadas} transação(ões) importada(s), ${r.conciliadas_automaticamente} conciliada(s) automaticamente, ${r.duplicadas} duplicada(s) ignorada(s).`);uploadForm.reset();await recarregar()}catch(x){show(x.message,"error")}});
+// Importação em duas etapas: a prévia lê o arquivo sem gravar; só "Confirmar" importa.
+const previaDlg=document.querySelector("#previa-dialog");
+const uploadForm=document.querySelector("#upload-form");
+let previaSeq=0;
+const plural=(n,um,varios)=>`${n} ${n===1?um:varios}`;
+function desenharPrevia(r){
+  document.querySelector("#previa-titulo").textContent=`Prévia — ${r.nome_arquivo}`;
+  document.querySelector("#previa-resumo").textContent=`Formato ${r.formato.toUpperCase()} · ${dia(r.inicio)} a ${dia(r.fim)} · ${plural(r.total,"transação","transações")}: ${r.novas} nova(s), ${r.duplicadas} já existente(s) · créditos ${money.format(Number(r.creditos))} · débitos ${money.format(Number(r.debitos))}`;
+  const repetido=document.querySelector("#previa-repetido");repetido.hidden=!r.ja_importado;repetido.textContent=r.ja_importado||"";
+  const erros=document.querySelector("#previa-erros");erros.hidden=!r.erros_total;
+  document.querySelector("#previa-erros-titulo").textContent=`${plural(r.erros_total,"linha será ignorada","linhas serão ignoradas")}`+(r.erros_total>r.erros.length?` (mostrando as ${r.erros.length} primeiras)`:"");
+  document.querySelector("#previa-erros-lista").innerHTML=r.erros.map(e=>`<li>Linha ${e.linha}: ${esc(e.motivo)}</li>`).join("");
+  document.querySelector("#previa-caption").textContent=r.total>r.amostra.length?`Primeiras ${r.amostra.length} de ${r.total} linhas`:`Todas as ${r.total} linhas`;
+  document.querySelector("#previa-tbody").innerHTML=r.amostra.map(t=>`<tr class="${t.duplicada?"duplicada":""}"><td>${dia(t.data)}</td><td>${esc(t.descricao)}</td><td class="num">${t.tipo==="debito"?"−":""}${money.format(Number(t.valor))}</td><td>${t.duplicada?"Já existe (será ignorada)":"Nova"}</td></tr>`).join("");
+  const confirmar=document.querySelector("#previa-confirmar");
+  confirmar.disabled=Boolean(r.ja_importado)||r.novas===0;
+  confirmar.textContent=r.novas?`Importar ${plural(r.novas,"transação","transações")}`:"Nada novo para importar";
+}
+uploadForm.addEventListener("submit",async e=>{e.preventDefault();const seq=++previaSeq;const botao=uploadForm.querySelector("button");botao.disabled=true;try{const r=await api("/v1/admin/financeiro/conciliacao/importar/previa",{method:"POST",body:new FormData(uploadForm)});if(seq!==previaSeq)return;desenharPrevia(r);previaDlg.showModal()}catch(x){show(x.message,"error")}finally{botao.disabled=false}});
+document.querySelector("#previa-confirmar").addEventListener("click",async()=>{const botao=document.querySelector("#previa-confirmar");botao.disabled=true;try{const r=await api("/v1/admin/financeiro/conciliacao/importar",{method:"POST",body:new FormData(uploadForm)});previaDlg.close();show(`${r.importadas} transação(ões) importada(s), ${r.conciliadas_automaticamente} conciliada(s) automaticamente, ${r.duplicadas} duplicada(s) ignorada(s)${r.linhas_ignoradas?`, ${r.linhas_ignoradas} linha(s) do arquivo ignorada(s)`:""}.`);uploadForm.reset();await recarregar()}catch(x){previaDlg.close();show(x.message,"error")}finally{botao.disabled=false}});
 const transacoesPager = window.ZRPagination?.create({
   id: "transacoes", previous: "#transacoes-prev", next: "#transacoes-next", sizes: [20,50,100,200],
   get: () => ({offset: offset, limit: limite}),

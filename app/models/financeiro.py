@@ -161,15 +161,18 @@ class PlanoContas(Base):
 
 
 class ExtratoBancario(Base):
-    """Achado FASE7-3 da auditoria (04/09/2026): um extrato OFX importado --
+    """Achado FASE7-3 da auditoria (04/09/2026): um extrato (OFX ou CSV) importado --
     ver app/ofx.py para o parser e app/api/conciliacao.py para o
     matching automático contra ParcelaFinanceira."""
 
     __tablename__ = "extratos_bancarios"
+    __table_args__ = (UniqueConstraint("organizacao_id", "hash_arquivo", name="uq_extrato_bancario_hash"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     organizacao_id: Mapped[int] = mapped_column(ForeignKey("organizacoes.id", ondelete="CASCADE"), index=True)
     nome_arquivo: Mapped[str] = mapped_column(String(255))
+    # SHA-256 do conteúdo: o mesmo arquivo não é importado duas vezes. Nulo nos extratos anteriores.
+    hash_arquivo: Mapped[str | None] = mapped_column(String(64), nullable=True)
     total_transacoes: Mapped[int] = mapped_column(Integer, default=0)
     importado_por: Mapped[str] = mapped_column(String(254))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

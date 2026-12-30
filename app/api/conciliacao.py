@@ -2,7 +2,7 @@
 existia nenhum jeito de confrontar o extrato do banco contra os
 lançamentos financeiros internos.
 
-Fluxo: importa um extrato OFX (app/ofx.py) -> cada transação é casada
+Fluxo: importa um extrato OFX (app/ofx.py) ou CSV (app/extrato_csv.py) -> cada transação é casada
 automaticamente com uma ParcelaFinanceira já paga (mesmo valor, data de
 pagamento numa janela de ±3 dias, ainda não conciliada com outra transação).
 Crédito casa com conta a receber e débito com conta a pagar: o tipo do
@@ -11,10 +11,16 @@ há exatamente UMA correspondência; ambíguo ou sem correspondência fica
 "pendente" para revisão manual, onde ``/sugestoes`` lista as parcelas
 candidatas com uma pontuação (valor, data e descrição) para a pessoa escolher.
 
+Antes de importar, ``/importar/previa`` lê o arquivo sem gravar nada e mostra o que entraria
+(novas, já existentes, linhas com erro). O SHA-256 do arquivo fica no extrato: importar o mesmo
+arquivo de novo é recusado com a data e quem importou antes.
+
 Também é possível desfazer uma conciliação, ignorar com motivo e reabrir uma
 transação ignorada; o motivo e quem agiu ficam na auditoria.
 """
 
+import hashlib
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
@@ -22,13 +28,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import UsuarioAutenticado, exigir_permissao, hash_ip
 from app.database import get_session
 from app.datas import hoje_brasil
+from app.extrato_csv import CsvInvalidoError, parsear_csv
 from app.models import EventoAuditoria, ExtratoBancario, LancamentoFinanceiro, ParcelaFinanceira, TransacaoBancaria
-from app.ofx import OfxInvalidoError, parsear_ofx
+from app.ofx import OfxInvalidoError, TransacaoOfx, parsear_ofx
 from app.proxy import cliente_ip
 
 router = APIRouter(prefix="/v1/admin/financeiro/conciliacao", tags=["financeiro"])
@@ -159,26 +167,120 @@ async def _tentar_conciliar_automaticamente(
         transacao.conciliado_por = "sistema (automático)"
 
 
-@router.post("/importar", status_code=201)
-async def importar_extrato(request: Request, session: SessionDep, usuario: ManageDep, arquivo: UploadFile) -> dict:
+@dataclass(slots=True)
+class LeituraExtrato:
+    nome: str
+    formato: str  # "ofx" | "csv"
+    hash: str
+    transacoes: list[TransacaoOfx]
+    erros: list[tuple[int, str]]
+
+
+async def _ler_extrato(arquivo: UploadFile) -> LeituraExtrato:
     # Lê no máximo um byte além do limite para que o próprio limite proteja
     # memória, em vez de verificar o tamanho apenas depois do upload inteiro.
     conteudo = await arquivo.read(TAMANHO_MAXIMO_OFX + 1)
     if len(conteudo) > TAMANHO_MAXIMO_OFX:
         raise HTTPException(413, "Arquivo maior que 5 MB.")
+    nome = arquivo.filename or "extrato"
     try:
+        if nome.lower().endswith((".csv", ".txt")):
+            leitura = parsear_csv(conteudo)
+            return LeituraExtrato(nome, "csv", hashlib.sha256(conteudo).hexdigest(), leitura.transacoes, leitura.erros)
         texto = conteudo.decode("utf-8", errors="ignore")
-        transacoes_ofx = parsear_ofx(texto)
-    except OfxInvalidoError as exc:
+        return LeituraExtrato(nome, "ofx", hashlib.sha256(conteudo).hexdigest(), parsear_ofx(texto), [])
+    except (OfxInvalidoError, CsvInvalidoError) as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+async def _extrato_com_hash(session: AsyncSession, organizacao_id: int, hash_arquivo: str) -> ExtratoBancario | None:
+    return (
+        await session.execute(
+            select(ExtratoBancario).where(
+                ExtratoBancario.organizacao_id == organizacao_id, ExtratoBancario.hash_arquivo == hash_arquivo
+            )
+        )
+    ).scalar_one_or_none()
+
+
+def _aviso_ja_importado(extrato: ExtratoBancario) -> str:
+    quando = extrato.criado_em.astimezone(UTC).strftime("%d/%m/%Y") if extrato.criado_em else "antes"
+    return f"Este arquivo já foi importado em {quando} por {extrato.importado_por} ({extrato.nome_arquivo})."
+
+
+AMOSTRA_PREVIA = 50
+ERROS_PREVIA = 20
+
+
+@router.post("/importar/previa")
+async def previa_importacao(session: SessionDep, usuario: ManageDep, arquivo: UploadFile) -> dict:
+    """Lê o extrato e mostra o que seria importado, sem gravar nada."""
+    leitura = await _ler_extrato(arquivo)
+    anterior = await _extrato_com_hash(session, usuario.organizacao_id, leitura.hash)
+    fitids = [item.fitid for item in leitura.transacoes]
+    existentes = (
+        set(
+            (
+                await session.execute(
+                    select(TransacaoBancaria.fitid).where(
+                        TransacaoBancaria.organizacao_id == usuario.organizacao_id,
+                        TransacaoBancaria.fitid.in_(fitids),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if fitids
+        else set()
+    )
+    datas = [item.data for item in leitura.transacoes]
+    return {
+        "formato": leitura.formato,
+        "nome_arquivo": leitura.nome,
+        "ja_importado": _aviso_ja_importado(anterior) if anterior else None,
+        "total": len(leitura.transacoes),
+        "novas": sum(1 for item in leitura.transacoes if item.fitid not in existentes),
+        "duplicadas": sum(1 for item in leitura.transacoes if item.fitid in existentes),
+        "creditos": sum((item.valor for item in leitura.transacoes if item.valor > 0), Decimal(0)),
+        "debitos": -sum((item.valor for item in leitura.transacoes if item.valor < 0), Decimal(0)),
+        "inicio": min(datas),
+        "fim": max(datas),
+        "erros_total": len(leitura.erros),
+        "erros": [{"linha": linha, "motivo": motivo} for linha, motivo in leitura.erros[:ERROS_PREVIA]],
+        "amostra": [
+            {
+                "data": item.data,
+                "valor": abs(item.valor),
+                "tipo": item.tipo,
+                "descricao": item.descricao,
+                "duplicada": item.fitid in existentes,
+            }
+            for item in leitura.transacoes[:AMOSTRA_PREVIA]
+        ],
+    }
+
+
+@router.post("/importar", status_code=201)
+async def importar_extrato(request: Request, session: SessionDep, usuario: ManageDep, arquivo: UploadFile) -> dict:
+    leitura = await _ler_extrato(arquivo)
 
     extrato = ExtratoBancario(
         organizacao_id=usuario.organizacao_id,
-        nome_arquivo=arquivo.filename or "extrato.ofx",
+        nome_arquivo=leitura.nome[:255],
+        hash_arquivo=leitura.hash,
         importado_por=usuario.ator,
     )
     session.add(extrato)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        # A unicidade (organização, hash) também protege duas importações simultâneas do mesmo arquivo.
+        await session.rollback()
+        anterior = await _extrato_com_hash(session, usuario.organizacao_id, leitura.hash)
+        raise HTTPException(
+            409, _aviso_ja_importado(anterior) if anterior else "Este arquivo já foi importado."
+        ) from exc
 
     fitids_existentes = set(
         (
@@ -190,7 +292,7 @@ async def importar_extrato(request: Request, session: SessionDep, usuario: Manag
         .all()
     )
     importadas, duplicadas, conciliadas = 0, 0, 0
-    for item in transacoes_ofx:
+    for item in leitura.transacoes:
         if item.fitid in fitids_existentes:
             duplicadas += 1
             continue
@@ -214,9 +316,11 @@ async def importar_extrato(request: Request, session: SessionDep, usuario: Manag
     extrato.total_transacoes = importadas
     resultado = {
         "extrato_id": extrato.id,
+        "formato": leitura.formato,
         "importadas": importadas,
         "duplicadas": duplicadas,
         "conciliadas_automaticamente": conciliadas,
+        "linhas_ignoradas": len(leitura.erros),
     }
     _auditar(session, request, usuario, "importar_extrato", f"extrato-bancario:{extrato.id}", resultado)
     await session.commit()

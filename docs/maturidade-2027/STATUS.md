@@ -37,7 +37,7 @@ Responsável: @felipeaugusantos (aprovação).
 
 ## Decisões pendentes
 
-1. Destino dos PRs #311 e #312.
+1. Destino do PR #311 (o #312 foi mergeado em 30/12).
 2. Visibilidade e licença do repositório.
 3. Quem revisa o benchmark.
 4. Perfis com MFA obrigatório.

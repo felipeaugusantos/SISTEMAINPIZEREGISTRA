@@ -206,9 +206,37 @@ class CacheEstabelecimentoRFB(Base):
     cidade: Mapped[str | None] = mapped_column(String(120), nullable=True)
     telefone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     email: Mapped[str | None] = mapped_column(String(254), nullable=True)
+    # Regime tributario (arquivo Simples.zip, 30/12/2026): True/False, None
+    # quando a empresa nao aparece no arquivo.
+    simples: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    mei: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class CacheSocioRFB(Base):
+    """Quadro de sócios das empresas (arquivo Socios0..9.zip da RFB).
+
+    Chaveado por cnpj_basico (o sócio é da empresa, não do estabelecimento).
+    Substitui a tabela inteira a cada importação bem-sucedida -- é um retrato
+    do mês, não um histórico. Sem RLS, como o resto do cache."""
+
+    __tablename__ = "cache_socios_rfb"
+    __table_args__ = (Index("ix_cache_socios_rfb_cnpj_basico", "cnpj_basico"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    cnpj_basico: Mapped[str] = mapped_column(String(8))
+    identificador_socio: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    nome_socio: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    cnpj_cpf_socio: Mapped[str | None] = mapped_column(String(14), nullable=True)
+    qualificacao_socio: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    data_entrada_sociedade: Mapped[date | None] = mapped_column(Date, nullable=True)
+    pais: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    representante_legal: Mapped[str | None] = mapped_column(String(14), nullable=True)
+    nome_representante: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    qualificacao_representante: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    faixa_etaria: Mapped[str | None] = mapped_column(String(2), nullable=True)
 
 
 class ImportacaoCnpjRfb(Base):

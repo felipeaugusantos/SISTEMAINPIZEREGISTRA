@@ -142,6 +142,8 @@ def montar_registro_cache(
     porte_empresa: str | None,
     razao_social: str,
     municipios: dict[str, str],
+    simples: bool | None = None,
+    mei: bool | None = None,
 ) -> dict | None:
     """Junta uma linha de Estabelecimentos com o porte/razão social vindos de
     Empresas (join por cnpj_basico, feito por quem chama) e devolve o dict
@@ -165,6 +167,8 @@ def montar_registro_cache(
         "cidade": normalizar_cidade(municipios.get((estabelecimento.get("municipio") or "").strip())),
         "telefone": _montar_telefone(estabelecimento.get("ddd_1"), estabelecimento.get("telefone_1")),
         "email": (estabelecimento.get("correio_eletronico") or "").strip().lower() or None,
+        "simples": simples,
+        "mei": mei,
     }
 
 

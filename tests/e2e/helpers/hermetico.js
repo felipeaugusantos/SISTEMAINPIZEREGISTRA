@@ -22,6 +22,7 @@ const ADMIN = [
   ["admin-leads", "/admin/leads", "admin-leads.html"],
   ["admin-crm", "/admin/crm", "admin-crm.html"],
   ["admin-financeiro", "/admin/financeiro", "admin-financeiro.html"],
+  ["admin-financeiro-fluxo", "/admin/financeiro/fluxo-de-caixa", "admin-financeiro-fluxo.html"],
   ["admin-juridico", "/admin/operacao-juridica", "admin-juridico.html"],
   ["admin-producao", "/admin/producao", "admin-producao.html"],
 ];

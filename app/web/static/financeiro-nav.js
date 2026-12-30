@@ -14,6 +14,7 @@
       ["/admin/financeiro/retribuicoes", "Retribuições INPI"],
     ]],
     ["Análises", [
+      ["/admin/financeiro/fluxo-de-caixa", "Fluxo de caixa"],
       ["/admin/financeiro/plano-contas", "Plano de contas e DRE"],
       ["/admin/financeiro/lucratividade", "Lucratividade"],
       ["/admin/financeiro/comissoes", "Comissões"],

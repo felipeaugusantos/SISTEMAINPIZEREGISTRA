@@ -83,4 +83,46 @@ const JURIDICO = {
   },
 };
 
-module.exports = { ...PRODUCAO, ...PAINEL, ...LEADS, ...CRM, ...JURIDICO };
+// Fluxo de caixa projetado: 30 dias a partir de 15/01/2026, agrupados por semana.
+const SEMANAS = [
+  ["2026-01-15", "2026-01-21"], ["2026-01-22", "2026-01-28"], ["2026-01-29", "2026-02-04"],
+  ["2026-02-05", "2026-02-11"], ["2026-02-12", "2026-02-14"],
+];
+function cenarioFluxo(entradas, saidas, saldoInicial) {
+  let saldo = saldoInicial;
+  const periodos = SEMANAS.map(([inicio, fim], i) => {
+    const liquido = entradas[i] - saidas[i];
+    saldo += liquido;
+    return {
+      inicio, fim, entradas: entradas[i].toFixed(2), saidas: saidas[i].toFixed(2),
+      liquido: liquido.toFixed(2), saldo_final: saldo.toFixed(2), negativo: saldo < 0,
+    };
+  });
+  const soma = (lista) => lista.reduce((total, valor) => total + valor, 0);
+  const menor = periodos.reduce((anterior, atual) => (Number(atual.saldo_final) < Number(anterior.saldo_final) ? atual : anterior));
+  return {
+    periodos,
+    totais: {
+      entradas: soma(entradas).toFixed(2), saidas: soma(saidas).toFixed(2),
+      liquido: (soma(entradas) - soma(saidas)).toFixed(2), saldo_final: saldo.toFixed(2),
+    },
+    menor_saldo: { valor: menor.saldo_final, inicio: menor.inicio, fim: menor.fim },
+    primeiro_saldo_negativo: null,
+  };
+}
+const SAIDAS_FLUXO = [1200, 3100, 1800, 2600, 400];
+const FLUXO = {
+  "/v1/admin/financeiro/fluxo-caixa": {
+    referencia: "2026-01-15", fim: "2026-02-14", dias: 30, agrupamento: "semana", saldo_inicial: "12000.00",
+    parametros: { atraso_dias: 15, reducao_pct: "10.00", antecipacao_dias: 7, aumento_pct: "5.00" },
+    total_parcelas: 11,
+    vencidas: { receber: { quantidade: 1, valor: "900.00" }, pagar: { quantidade: 0, valor: "0" } },
+    cenarios: {
+      base: cenarioFluxo([900, 4200, 2500, 1800, 0], SAIDAS_FLUXO, 12000),
+      conservador: cenarioFluxo([0, 810, 3780, 2250, 810], SAIDAS_FLUXO, 12000),
+      otimista: cenarioFluxo([1350, 4410, 2625, 1890, 0], SAIDAS_FLUXO, 12000),
+    },
+  },
+};
+
+module.exports = { ...PRODUCAO, ...PAINEL, ...LEADS, ...CRM, ...JURIDICO, ...FLUXO };

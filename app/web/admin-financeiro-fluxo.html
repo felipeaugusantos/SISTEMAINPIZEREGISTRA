@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  <title>Fluxo de caixa projetado — Zé Registra</title>
+  <link rel="stylesheet" href="/static/styles.css?v=73"><link rel="stylesheet" href="/static/admin-financeiro.css?v=20">
+  <link rel="stylesheet" href="/static/admin-financeiro-fluxo.css?v=1">
+  <script src="/static/admin-shell.js?v=62" defer></script><script src="/static/admin-financeiro-fluxo.js?v=1" defer></script>
+  <link rel="stylesheet" href="/static/zr-botoes.css?v=1">
+  <link rel="stylesheet" href="/static/financeiro-zr.css?v=3" />
+  <script src="/static/financeiro-nav.js?v=1" defer></script>
+</head>
+<body class="admin-body" data-admin-section="finance">
+  <main class="admin-main finance-main">
+    <section class="finance-hero">
+      <div><p class="eyebrow">PREVISÃO DE CAIXA</p><h1>Fluxo de caixa projetado</h1><p>Quanto deve entrar e sair nos próximos dias, a partir do saldo que você informar e dos vencimentos ainda em aberto.</p></div>
+      <div class="hero-actions"><a class="secondary-button" href="/admin/financeiro">← Voltar ao painel</a></div>
+    </section>
+    <nav class="finance-tabs" aria-label="Áreas do financeiro"><a href="/admin/financeiro">Visão geral</a><a href="/admin/financeiro/contas-a-pagar">Contas a pagar</a><a href="/admin/financeiro/contas-a-receber">Contas a receber</a><a href="/admin/financeiro/categorias">Categorias</a><a href="/admin/financeiro/formas-pagamento">Formas de pagamento</a><a href="/admin/financeiro/plano-contas">Plano de contas &amp; DRE</a><a href="/admin/financeiro/lucratividade">Lucratividade</a><a href="/admin/financeiro/comissoes">Comissões</a><a href="/admin/financeiro/conciliacao">Conciliação</a><a href="/admin/financeiro/nfse">NFS-e</a><a class="active" href="/admin/financeiro/fluxo-de-caixa" aria-current="page">Fluxo de caixa</a></nav>
+    <div id="fluxo-message" class="status-message" hidden role="status" aria-live="polite"></div>
+
+    <section class="finance-card">
+      <header class="finance-list-heading"><div><p class="eyebrow">PARÂMETROS</p><h2>O que projetar</h2><p>O sistema ainda não guarda o saldo das contas bancárias: informe o saldo de hoje para a projeção partir dele.</p></div></header>
+      <form id="fluxo-form" class="fluxo-form">
+        <label><span>Saldo de hoje (R$)</span><input name="saldo_inicial" inputmode="decimal" autocomplete="off" placeholder="0,00" value="0,00"></label>
+        <label><span>Janela</span><select name="dias"><option value="30" selected>30 dias</option><option value="60">60 dias</option><option value="90">90 dias</option></select></label>
+        <label><span>Agrupar por</span><select name="agrupamento"><option value="dia">Dia</option><option value="semana" selected>Semana</option><option value="mes">Mês</option></select></label>
+        <button class="primary-button" type="submit">Projetar</button>
+        <details class="fluxo-hipoteses">
+          <summary>Hipóteses dos cenários</summary>
+          <p>São suposições para testar o caixa, não uma previsão. Só os recebimentos mudam; os pagamentos ficam como cadastrados.</p>
+          <div class="fluxo-hipoteses-grid">
+            <label><span>Conservador: atrasar recebimentos (dias)</span><input name="atraso_dias" type="number" min="0" max="180" value="15"></label>
+            <label><span>Conservador: reduzir recebimentos (%)</span><input name="reducao_pct" type="number" min="0" max="100" step="0.01" value="10"></label>
+            <label><span>Otimista: antecipar recebimentos (dias)</span><input name="antecipacao_dias" type="number" min="0" max="90" value="7"></label>
+            <label><span>Otimista: acrescentar recebimentos (%)</span><input name="aumento_pct" type="number" min="0" max="100" step="0.01" value="5"></label>
+          </div>
+        </details>
+      </form>
+    </section>
+
+    <div id="fluxo-alertas"></div>
+    <section id="fluxo-metricas" class="finance-metrics" aria-label="Resumo do cenário base"></section>
+
+    <section class="finance-card">
+      <header class="finance-list-heading"><div><p class="eyebrow">SALDO PROJETADO</p><h2>Evolução do saldo nos três cenários</h2><p id="fluxo-grafico-descricao">Informe os parâmetros e clique em Projetar.</p></div></header>
+      <div id="fluxo-grafico" class="fluxo-grafico" tabindex="0" role="region" aria-label="Gráfico do saldo projetado"></div>
+      <ul id="fluxo-legenda" class="fluxo-legenda" aria-label="Legenda do gráfico"></ul>
+    </section>
+
+    <section class="finance-card">
+      <header class="finance-list-heading"><div><p class="eyebrow">DETALHE POR PERÍODO</p><h2>Entradas, saídas e saldo</h2></div>
+        <label class="fluxo-escolha"><span>Cenário</span><select id="fluxo-cenario"><option value="base">Base (vencimentos cadastrados)</option><option value="conservador">Conservador</option><option value="otimista">Otimista</option></select></label>
+      </header>
+      <div class="finance-table-scroll" tabindex="0" role="region" aria-label="Tabela da projeção por período"><table class="finance-table">
+        <caption class="fluxo-caption" id="fluxo-caption">Projeção por período</caption>
+        <thead><tr><th scope="col">Período</th><th scope="col" class="num">Entradas</th><th scope="col" class="num">Saídas</th><th scope="col" class="num">Resultado</th><th scope="col" class="num">Saldo ao final</th></tr></thead>
+        <tbody id="fluxo-tbody"><tr><td colspan="5">Nenhuma projeção calculada.</td></tr></tbody>
+      </table></div>
+      <p class="fluxo-nota">Parcelas vencidas e ainda abertas entram na data de hoje. Recorrências ainda não geradas não entram na projeção: use "Gerar títulos" para criá-las.</p>
+    </section>
+  </main>
+</body></html>

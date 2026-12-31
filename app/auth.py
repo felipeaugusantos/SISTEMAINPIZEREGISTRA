@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from app.database import aplicar_contexto_autenticacao, get_session
 from app.models import SessaoOperacoes, UsuarioOperacoes
-from app.permissions import CHAVES_PERMISSAO, PERFIS_MFA_OBRIGATORIO, permissoes_efetivas
+from app.permissions import CHAVES_PERMISSAO, permissoes_efetivas
 from app.proxy import cliente_ip, requisicao_https
 from app.ratelimit import RateLimiter
 from app.security_ext import passo_totp
@@ -323,17 +323,17 @@ async def obter_usuario_atual(
         "/v1/auth/mfa/confirmar",
         "/configurar-mfa",
         # Achado do usuário (22/09/2026): um operador novo com senha
-        # provisória (alterar_senha=True) E perfil que exige MFA
-        # (mfa_obrigatorio=True, mfa_ativo=False) ficava em impasse -- o
-        # gate acima libera /v1/auth/trocar-senha, mas este gate não,
+        # provisória (alterar_senha=True) E MFA ainda não ativado ficava
+        # em impasse -- o gate acima libera /v1/auth/trocar-senha, mas este gate não,
         # então a troca de senha (pré-requisito pra sequer chegar em
         # /configurar-mfa) era bloqueada com "Configuração de MFA
         # obrigatória" antes de rodar. Trocar a senha tem que vir antes
         # de exigir MFA, nunca o contrário.
         "/v1/auth/trocar-senha",
     }
-    mfa_obrigatorio = auth.superadmin or auth.perfil in PERFIS_MFA_OBRIGATORIO
-    if mfa_obrigatorio and not auth.mfa_ativo and request.url.path not in liberados_mfa:
+    # Política de MFA (#320, 31/12/2026): toda conta do painel exige MFA ativo, qualquer que seja o perfil,
+    # porque as permissões são concedidas por usuário. O portal do cliente tem autenticação própria.
+    if not auth.mfa_ativo and request.url.path not in liberados_mfa:
         if request.url.path.startswith("/admin"):
             raise HTTPException(status_code=303, headers={"Location": "/configurar-mfa"})
         raise HTTPException(status_code=403, detail="Configuracao de MFA obrigatoria")

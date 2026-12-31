@@ -139,5 +139,11 @@ jobs:
           IF faltantes IS NOT NULL THEN RAISE EXCEPTION 'RLS incompleto: %', faltantes; END IF;
           IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='inpi_app' AND rolbypassrls)
           THEN RAISE EXCEPTION 'inpi_app possui BYPASSRLS'; END IF; END \$\$;"
+      # A etapa acima confere uma lista fixa; esta confere TODA tabela com
+      # organizacao_id, para uma tabela nova sem RLS nao passar (#318).
+      - name: Verify RLS on every tenant table
+        run: >-
+          PSQL="docker exec -i $(docker ps -q --filter ancestor=pgvector/pgvector:pg16) psql -U inpi -d inpi"
+          sh docker/verificar-rls.sh
       - name: Build production image
         run: docker build -t ze-registra-inpi:ci .

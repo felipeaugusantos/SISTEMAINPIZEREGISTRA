@@ -14,7 +14,7 @@ Responsável: @felipeaugusantos (aprovação).
 | 2 | #318 | P0 | CONCLUÍDO | #332 | aprovada na `main` | Produção não verificada |
 | 2 | #319 | P0 | EM ANÁLISE | #340 | aprovada na `main` | Matriz integrada; 10 chamadas inconclusivas; MFA fica na #320 |
 | 2 | #319 (correções) | P0 | CONCLUÍDO | #336, #339 | aprovada | Deploy não feito; produção não verificada |
-| 2 | #320 | P0 | EM ANÁLISE | — | — | Levantamento feito em 31/12; aguarda decisão de política |
+| 2 | #320 | P0 | AGUARDANDO APROVAÇÃO | #343 | ver PR | Revisão; portal adiado; falta redefinição de MFA por administrador |
 | 3 | #321 | P0 | BACKLOG | — | — | Especialista |
 | 4 | #322 | P1 | BACKLOG | — | — | Custo |
 | 4 | #323 | P1 | BACKLOG | — | — | Ambiente descartável |
@@ -45,10 +45,12 @@ Responsável: @felipeaugusantos (aprovação).
 
 - 31/12/2026: integrar o #332 e o #340, sem deploy (responsável).
 
+- 31/12/2026: exigir MFA de toda conta do painel; portal fica para depois (responsável).
+
 ## Decisões pendentes
 
 1. Destino do PR #311 (o #312 foi mergeado em 30/12).
 2. Visibilidade e licença do repositório.
 3. Quem revisa o benchmark.
-4. Perfis com MFA obrigatório.
+4. MFA no portal do cliente.
 5. Orçamento para WAL/PITR e armazenamento imutável.

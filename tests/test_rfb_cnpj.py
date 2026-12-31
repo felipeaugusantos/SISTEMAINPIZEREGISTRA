@@ -112,6 +112,8 @@ def test_montar_registro_cache_monta_registro_completo() -> None:
         "cidade": "SAO PAULO",
         "telefone": "11988887777",
         "email": "contato@loja.com.br",
+        "simples": None,
+        "mei": None,
     }
 
 

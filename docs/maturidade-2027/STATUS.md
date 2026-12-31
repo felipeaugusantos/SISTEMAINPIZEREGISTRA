@@ -1,6 +1,6 @@
 # Status da missão de maturidade 2027
 
-Atualizado em 30/12/2026. Status: BACKLOG, EM ANÁLISE, EM DESENVOLVIMENTO, EM TESTES, AGUARDANDO APROVAÇÃO, APROVADO, BLOQUEADO, CONCLUÍDO.
+Atualizado em 31/12/2026. Status: BACKLOG, EM ANÁLISE, EM DESENVOLVIMENTO, EM TESTES, AGUARDANDO APROVAÇÃO, APROVADO, BLOQUEADO, CONCLUÍDO.
 
 Responsável: @felipeaugusantos (aprovação).
 
@@ -11,8 +11,8 @@ Responsável: @felipeaugusantos (aprovação).
 | 1 | #315 | P0 | BACKLOG | — | — | Autorização administrativa |
 | 1 | #316 | P0 | BACKLOG | — | — | Ferramenta e decisão de visibilidade |
 | 1 | #317 | P1 | BACKLOG | #307–#310 | — | — |
-| 2 | #318 | P0 | AGUARDANDO APROVAÇÃO | #332 | aprovada | Revisão e merge |
-| 2 | #319 | P0 | AGUARDANDO APROVAÇÃO | #340 | ver PR | Revisão; 10 chamadas inconclusivas; MFA fica na #320 |
+| 2 | #318 | P0 | CONCLUÍDO | #332 | aprovada na `main` | Produção não verificada |
+| 2 | #319 | P0 | EM ANÁLISE | #340 | aprovada na `main` | Matriz integrada; 10 chamadas inconclusivas; MFA fica na #320 |
 | 2 | #319 (correções) | P0 | CONCLUÍDO | #336, #339 | aprovada | Deploy não feito; produção não verificada |
 | 2 | #320 | P0 | BACKLOG | — | — | Decisão de política |
 | 3 | #321 | P0 | BACKLOG | — | — | Especialista |
@@ -34,12 +34,16 @@ Responsável: @felipeaugusantos (aprovação).
 - #319: sobre a `main` em `09778da`, suíte local com PostgreSQL e Redis: 2711 passed, 2 skipped; matriz 12 passed.
 - #336 e #339 integrados à `main` com CI aprovada. Não implantados nem homologados em produção.
 
+- #332 e #340 integrados à `main` (`7d4b7e2`); run 52963229545 aprovado. Sem deploy.
+
 ## Decisões tomadas
 
 - 29/12/2026: iniciar exclusivamente pela Fase 0 (responsável).
 - 30/12/2026: diagnóstico aprovado; começar pela #318, em PR próprio, sem merge (responsável).
 
 - 30/12/2026: corrigir as falhas da #319 em PRs próprios e integrar o #336 e o #339 (responsável).
+
+- 31/12/2026: integrar o #332 e o #340, sem deploy (responsável).
 
 ## Decisões pendentes
 

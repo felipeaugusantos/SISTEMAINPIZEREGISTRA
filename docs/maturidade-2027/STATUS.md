@@ -14,7 +14,7 @@ Responsável: @felipeaugusantos (aprovação).
 | 2 | #318 | P0 | CONCLUÍDO | #332 | aprovada na `main` | Produção não verificada |
 | 2 | #319 | P0 | EM ANÁLISE | #340 | aprovada na `main` | Matriz integrada; 10 chamadas inconclusivas; MFA fica na #320 |
 | 2 | #319 (correções) | P0 | CONCLUÍDO | #336, #339 | aprovada | Deploy não feito; produção não verificada |
-| 2 | #320 | P0 | BACKLOG | — | — | Decisão de política |
+| 2 | #320 | P0 | EM ANÁLISE | — | — | Levantamento feito em 31/12; aguarda decisão de política |
 | 3 | #321 | P0 | BACKLOG | — | — | Especialista |
 | 4 | #322 | P1 | BACKLOG | — | — | Custo |
 | 4 | #323 | P1 | BACKLOG | — | — | Ambiente descartável |

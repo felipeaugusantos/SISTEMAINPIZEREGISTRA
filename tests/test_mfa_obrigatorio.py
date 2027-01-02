@@ -9,7 +9,7 @@ from starlette.requests import Request
 from app.api.auth_routes import CodigoMfaInput, confirmar_mfa
 from app.auth import hash_token, obter_usuario_atual
 from app.models import Organizacao, SessaoOperacoes, UsuarioOperacoes
-from app.permissions import PERFIS_MFA_OBRIGATORIO, permissoes_do_perfil
+from app.permissions import PERFIS, permissoes_do_perfil
 from app.security_ext import codigo_totp, proteger_segredo
 from app.web import __path__ as _web_path
 from tests.conftest import FakeResult, FakeSession, usuario_teste
@@ -29,8 +29,28 @@ def _request() -> Request:
     )
 
 
-def test_perfis_privilegiados_exigem_mfa() -> None:
-    assert PERFIS_MFA_OBRIGATORIO == {"administrador", "ceo", "tech", "supervisor", "financeiro", "comercial"}
+# Decisão de política (#320, 31/12/2026): toda conta do painel exige MFA, qualquer que seja o perfil.
+# As permissões são concedidas por usuário, então o nome do perfil não diz o que a conta enxerga.
+
+
+@pytest.mark.parametrize("perfil", sorted(PERFIS))
+@pytest.mark.parametrize("caminho", ["/admin", "/v1/admin/leads"])
+def test_toda_conta_do_painel_sem_mfa_e_barrada(perfil: str, caminho: str) -> None:
+    sessao, token = _sessao_de_operador(alterar_senha=False, mfa_ativo=False, perfil=perfil)
+    with pytest.raises(HTTPException) as erro:
+        asyncio.run(
+            obter_usuario_atual(_requisicao_autenticada(caminho, token), FakeSession([FakeResult(scalar=sessao)]))
+        )
+    assert erro.value.status_code == (303 if caminho == "/admin" else 403)
+
+
+@pytest.mark.parametrize("perfil", sorted(PERFIS))
+def test_toda_conta_do_painel_com_mfa_segue_normalmente(perfil: str) -> None:
+    sessao, token = _sessao_de_operador(alterar_senha=False, mfa_ativo=True, perfil=perfil)
+    resultado = asyncio.run(
+        obter_usuario_atual(_requisicao_autenticada("/admin", token), FakeSession([FakeResult(scalar=sessao)]))
+    )
+    assert resultado.perfil == perfil
 
 
 def _requisicao_autenticada(path: str, token: str, method: str = "GET") -> Request:

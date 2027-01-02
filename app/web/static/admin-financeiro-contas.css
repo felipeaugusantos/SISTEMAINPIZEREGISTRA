@@ -12,5 +12,5 @@
 @media(max-width:560px){.contas-periodo{grid-template-columns:1fr}}
 .finance-table tbody th{padding:10px;border-bottom:1px solid #e6eae7;background:none;font-size:.85rem;font-weight:700;letter-spacing:0;text-transform:none;color:#1d2b23;text-align:left}
 .admin-body .finance-table tbody th{background:transparent;color:#1d2b23}
-.fluxo-caption{text-align:left;padding:0 0 8px;color:#4d5f55;font-size:.8rem}
+.fluxo-caption{text-align:left;padding:0 0 8px 2px;color:#4d5f55;font-size:.8rem}
 .finance-table td.num{white-space:nowrap}

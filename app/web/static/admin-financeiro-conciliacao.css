@@ -15,3 +15,11 @@
 .conc-acoes{white-space:nowrap}
 .finance-badge.pendente{color:#6b5410}
 .finance-badge.ignorada{color:#4d4d4d}
+
+#previa-dialog{width:min(820px,96vw)}
+#previa-dialog td.num,#previa-dialog th.num{white-space:nowrap}
+.conc-erros{margin:0 0 12px;border:1px solid #e6cf9a;border-left:5px solid #8a5a00;border-radius:12px;padding:10px 14px;background:#fff9ea;color:#5c3b00}
+.conc-erros summary{cursor:pointer;font-weight:800}
+.conc-erros ul{margin:8px 0 0;padding-left:20px;font-size:.85rem}
+#previa-dialog tr.duplicada td{color:#4d5f55}
+#previa-caption{text-align:left;padding:0 0 8px 2px;color:#4d5f55;font-size:.8rem}

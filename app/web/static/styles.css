@@ -2426,9 +2426,11 @@ table.lead-docs .doc-arquivo-cell input[type="file"] { width: auto; min-width: 0
   background: #e7e4dc;
 }
 
+/* Sem classe w-pct-N a barra fica vazia; com ela, vale a largura da classe. */
+.rpi-progress i:not([class*="w-pct-"]) { width: 0; }
+
 .rpi-progress i {
   display: block;
-  width: 0;
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--forest), #df9c27);
